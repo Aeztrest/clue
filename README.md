@@ -34,9 +34,9 @@ Clue answers all three at a glance and lets you fix the answer by dragging a fil
 
 ### Shows what each agent sees
 
-Every folder on your Desktop that contains Markdown is an agent. Drag a file between **always loaded**, **on demand** and **hidden**. Clue writes the matching Claude Code settings for you.
+Every folder on your Desktop that contains Markdown is an agent. Drag a file between **always loaded**, **read when needed** and **hidden**. Clue writes the matching Claude Code settings for you.
 
-<img src="docs/agent.webp" width="100%" alt="Three columns: always loaded, on demand, hidden">
+<img src="docs/agent.webp" width="100%" alt="Three columns: always loaded, read when needed, hidden">
 
 ### Lights up while Claude works
 
@@ -61,8 +61,7 @@ Your Claude chats and Code sessions, side by side. Pin, search, archive, move a 
 - Ask Claude about your rules in a read-only chat, or let it edit them
 - Give agents, folders and files their own icons
 - Light and dark theme
-
-> The interface is in Turkish today. English is on its way, and the screenshots above will follow.
+- English and Turkish. Clue follows your system language, or the one you choose on the Overview page
 
 ## Install
 
@@ -97,7 +96,7 @@ Then open <http://localhost:8791>.
 | You choose | Clue writes |
 |---|---|
 | Always loaded | an `@path` line in the folder's `.claude/rules/defter.md` |
-| On demand | removes that line, or adds an auto-loaded file to `claudeMdExcludes` |
+| Read when needed | removes that line, or adds an auto-loaded file to `claudeMdExcludes` |
 | Hidden | a `Read` deny rule and `claudeMdExcludes` in `.claude/settings.local.json` |
 | A rule from another folder | a synced copy in `.claude/rules/defter-ortak/` |
 
@@ -105,7 +104,7 @@ Plain Node.js on the server, plain ES modules in the browser, a thin Swift windo
 
 ## Contribute
 
-Clue is young and there is plenty to build: more languages, other agents such as Codex and Gemini, local models with Ollama, subagent management.
+Clue is young and there is plenty to build: [more languages](CONTRIBUTING.md#add-a-language), other agents such as Codex and Gemini, local models with Ollama, subagent management.
 
 1. Pick an [open issue](https://github.com/justbiar/clue/issues). The ones labelled [`good first issue`](https://github.com/justbiar/clue/labels/good%20first%20issue) are small and self-contained.
 2. Leave a comment so nobody else starts the same work.

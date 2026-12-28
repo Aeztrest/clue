@@ -5,7 +5,7 @@ import path from 'node:path';
 const json = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const alt = (p) => { try { return fs.readdirSync(p); } catch { return []; } };
 
-export function oturumDefteri({ masaustu, projeler, veri }) {
+export function oturumDefteri({ masaustu, projeler, veri, hata }) {
   const bellek = new Map(), arsivDosyasi = path.join(veri, 'arsiv.json'), tasimaDosyasi = path.join(veri, 'tasima.json');
   const arsiv = json(arsivDosyasi) || {};          // kayıt kimliği -> 'defter' | 'claude' (Claude'un uygulaması bekleniyor)
   const tasima = json(tasimaDosyasi) || {};        // sohbet kimliği -> ajan. Yalnız Clue bilir, Claude'daki klasör değişmez
@@ -20,7 +20,7 @@ export function oturumDefteri({ masaustu, projeler, veri }) {
       let e = bellek.get(p);
       if (!e || e.m !== m) {
         const j = json(p); if (!j?.sessionId) { if (e) out.push(e.k); continue; }   // yazılırken yakalandıysa eskisi kalır
-        e = { m, k: { id: j.sessionId, cli: j.cliSessionId || null, baslik: j.title || 'Adsız sohbet', cwd: j.originCwd || j.cwd || '', sabit: !!j.isStarred, claudeArsiv: !!j.isArchived || j.archivedInTerminalAtMs !== undefined, mtime: j.lastActivityAt || j.createdAt || 0, hesap: h + '/' + o } };
+        e = { m, k: { id: j.sessionId, cli: j.cliSessionId || null, baslik: j.title || '', cwd: j.originCwd || j.cwd || '', sabit: !!j.isStarred, claudeArsiv: !!j.isArchived || j.archivedInTerminalAtMs !== undefined, mtime: j.lastActivityAt || j.createdAt || 0, hesap: h + '/' + o } };
         bellek.set(p, e);
       }
       out.push(e.k);
@@ -46,8 +46,8 @@ export function oturumDefteri({ masaustu, projeler, veri }) {
   }
   function arsivle(id, nerede) {
     const k = liste().find((x) => x.id === id);
-    if (!k) throw Object.assign(new Error('Sohbet bulunamadı.'), { kod: 404 });
-    const olmadi = () => { throw Object.assign(new Error('Bu sohbetin dökümü bu bilgisayarda yok, Claude tarafı değiştirilemedi.'), { kod: 409 }); };
+    if (!k) throw hata(404, 'errChatNotFound');
+    const olmadi = () => { throw hata(409, 'errNoTranscript'); };
     if (nerede === 'claude') { if (k.arsiv !== 'claude') { if (!isaretle(k, true)) olmadi(); arsiv[id] = 'claude'; } }
     else if (nerede === 'defter') { if (!k.arsiv) arsiv[id] = 'defter'; }
     else { if (['claude', 'bekliyor'].includes(k.arsiv) && !isaretle(k, false)) olmadi(); delete arsiv[id]; }

@@ -1,10 +1,11 @@
 // Blok düzenleyici: sayfa okunur hâlde durur, tıklanan blok kendi ham satırlarına açılır.
 // Dokunulmayan bloğun tek karakteri bile değişmez.
+import { cevir, LOKAL } from './dil.js';
 import { h, marked, mdUret } from './ortak.js';
 
 const KOMUTLAR = [
-  ['Başlık', '## '], ['Alt başlık', '### '], ['Madde listesi', '- '], ['Numaralı liste', '1. '], ['Yapılacak', '- [ ] '],
-  ['Alıntı', '> '], ['Tablo', '| Konu | Açıklama |\n|---|---|\n| | |'], ['Kod', '```\n\n```'], ['Çizgi', '---'],
+  [cevir('blockHeading'), '## '], [cevir('blockSubheading'), '### '], [cevir('blockBullets'), '- '], [cevir('blockNumbers'), '1. '], [cevir('blockTodo'), '- [ ] '],
+  [cevir('blockQuote'), '> '], [cevir('blockTable'), cevir('blockTableText')], [cevir('blockCode'), '```\n\n```'], [cevir('blockLine'), '---'],
 ];
 
 export function bol(metin) {
@@ -33,7 +34,7 @@ export function duzenleyici({ kap, metin, dosya, bagBul, dosyaSec, kaydet, ac })
       const l = [b.token]; l.links = b.links;
       e.append(h('div.md', { html: mdUret(l, bagBul, dosya) }));
     }
-    e.append(h('button.arti', { title: 'Altına blok ekle', 'aria-label': 'Altına blok ekle', onclick: (o) => { o.stopPropagation(); yeni(i); } }, '+'));
+    e.append(h('button.arti', { title: cevir('addBlockBelow'), 'aria-label': cevir('addBlockBelow'), onclick: (o) => { o.stopPropagation(); yeni(i); } }, '+'));
     e.addEventListener('click', (o) => {
       const a = o.target.closest('.bag');
       if (a) return ac(a.dataset.p);
@@ -50,7 +51,7 @@ export function duzenleyici({ kap, metin, dosya, bagBul, dosyaSec, kaydet, ac })
   }
   function ciz() {
     acikKutu = null;
-    kap.replaceChildren(...B.map(blokCiz), h('div.bosluk', { onclick: () => yeni(B.length - 1) }, B.length ? '' : 'Yazmaya başlamak için tıkla.'));
+    kap.replaceChildren(...B.map(blokCiz), h('div.bosluk', { onclick: () => yeni(B.length - 1) }, B.length ? '' : cevir('clickToWrite')));
   }
   function isaretle(i, n) {
     let k = -1;
@@ -65,7 +66,7 @@ export function duzenleyici({ kap, metin, dosya, bagBul, dosyaSec, kaydet, ac })
   function duzenle(i, imlec) {
     ciz();
     const b = B[i], kuyruk = /\n*$/.exec(b.raw)[0];
-    const kutu = h('textarea.yazi', { value: b.raw.slice(0, b.raw.length - kuyruk.length), spellcheck: false, 'aria-label': 'Blok metni' });
+    const kutu = h('textarea.yazi', { value: b.raw.slice(0, b.raw.length - kuyruk.length), spellcheck: false, 'aria-label': cevir('blockText') });
     const sar = h('div', { style: 'position:relative' }, kutu);
     kap.children[i].replaceWith(sar);
     acikKutu = kutu;
@@ -88,7 +89,7 @@ export function duzenleyici({ kap, metin, dosya, bagBul, dosyaSec, kaydet, ac })
       const s = kutu.selectionStart, once = kutu.value.slice(0, s);
       const bagla = /\[\[([^\]\n]*)$/.exec(once), kom = /^\/(\S*)$/.exec(once);
       if (bagla) { const d = dosyaSec(bagla[1]).slice(0, 8); goster(d.map((x) => [x.ad, x.alt]), (n) => araya(s - bagla[0].length, '`' + d[n].ref + '`')); }
-      else if (kom && once === kutu.value) { const k = KOMUTLAR.filter((x) => x[0].toLocaleLowerCase('tr').includes(kom[1].toLocaleLowerCase('tr'))); goster(k, (n) => araya(0, k[n][1], k[n][0] === 'Kod' ? 4 : 0)); liste?.querySelectorAll('small').forEach((x) => x.remove()); }
+      else if (kom && once === kutu.value) { const k = KOMUTLAR.filter((x) => x[0].toLocaleLowerCase(LOKAL).includes(kom[1].toLocaleLowerCase(LOKAL))); goster(k, (n) => araya(0, k[n][1], k[n][0] === cevir('blockCode') ? 4 : 0)); liste?.querySelectorAll('small').forEach((x) => x.remove()); }
       else kapat();
       clearTimeout(zaman); zaman = setTimeout(() => { isle(); kaydet(topla()); }, 900);
     });
@@ -118,7 +119,7 @@ export function duzenleyici({ kap, metin, dosya, bagBul, dosyaSec, kaydet, ac })
     kutu.selectionStart = kutu.selectionEnd = imlec ?? kutu.value.length;
   }
   function hamCiz() {
-    const kutu = h('textarea.yazi.tam', { value: metin, spellcheck: false, 'aria-label': 'Dosyanın ham metni' });
+    const kutu = h('textarea.yazi.tam', { value: metin, spellcheck: false, 'aria-label': cevir('fileRawText') });
     const boy = () => { kutu.style.height = 'auto'; kutu.style.height = kutu.scrollHeight + 'px'; };
     kutu.addEventListener('input', () => { boy(); clearTimeout(zaman); zaman = setTimeout(() => kaydet(kutu.value), 700); });
     kutu.addEventListener('blur', () => { clearTimeout(zaman); kaydet(kutu.value); });

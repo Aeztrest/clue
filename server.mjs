@@ -5,11 +5,13 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { baglantilariBul, coz, yeniRef, basligiBul, ajanDurumu, okumaKurali, desenRegex, sluglastir } from './cekirdek.mjs';
 import { chatDefteri } from './onbellek.mjs';
 import { oturumDefteri } from './oturum.mjs';
+import { cevirici } from './public/ceviri.js';
 
 const BURASI = path.dirname(fileURLToPath(import.meta.url));
 const EV = os.homedir();
@@ -26,12 +28,20 @@ const ATLA = new Set(['node_modules', 'venv', 'dist', 'build', 'target', '__pyca
 const GENEL = 'genel';
 fs.mkdirSync(path.join(VERI, 'gecmis'), { recursive: true });
 
-const oturumlar = oturumDefteri({ masaustu: MASAUSTU, projeler: PROJELER, veri: VERI });
+const oturumlar = oturumDefteri({ masaustu: MASAUSTU, projeler: PROJELER, veri: VERI, hata: (...a) => hata(...a) });
 const chatler = chatDefteri(ONBELLEK);
 
 const ozet = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const oku = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
-const hata = (kod, mesaj, ek) => Object.assign(new Error(mesaj), { kod, ek });
+// Arayüz dili: sayfa her istekte x-dil başlığıyla bildirir. Metinler public/diller içindedir, eksik olan İngilizceden gelir.
+const DIL_KLASORU = path.join(BURASI, 'public/diller');
+const DILLER = Object.fromEntries(fs.readdirSync(DIL_KLASORU).filter((x) => x.endsWith('.json')).sort().map((x) => [x.slice(0, -5), JSON.parse(fs.readFileSync(path.join(DIL_KLASORU, x), 'utf8'))]));
+const istekDili = new AsyncLocalStorage();
+const dil = () => istekDili.getStore() || 'en';
+const cevir = (anahtar, deger) => cevirici(dil(), DILLER[dil()], DILLER.en)(anahtar, deger);
+// Metnin bütün dillerdeki hâllerini tanıyan düzenli ifade parçası: dosyalar başka dilde yazılmış olabilir.
+const herDilde = (anahtar, yer = '') => Object.values(DILLER).map((m) => m[anahtar]).filter(Boolean).map((m) => m.split(/\{\w+\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(yer)).join('|');
+const hata = (kod, anahtar, ek, deger) => Object.assign(new Error(cevir(anahtar, deger)), { kod, ek });
 
 let alanlar = [];               // { id, ad, kok, hafiza }
 const dosyalar = new Map();     // yol -> { yol, alan, rel, hafiza, metin, baslik, satir, mtime, baglar }
@@ -70,7 +80,7 @@ function alanlariBul() {
     if (kok === BURASI) continue;
     liste.push({ id: g.name, ad: g.name, kok, hafiza: path.join(CLAUDE, 'projects', sluglastir(kok), 'memory') });
   }
-  liste.push({ id: GENEL, ad: 'Bütün ajanlar', kok: CLAUDE, hafiza: null });
+  liste.push({ id: GENEL, ad: '', kok: CLAUDE, hafiza: null });
   return liste;
 }
 
@@ -170,7 +180,7 @@ function icRehber(a) {
 // Bu yüzden ortak kuralın kopyası konur. Aslı değişince kopya yenilenir.
 const ILK = /^<!-- defter-asil: (.+) -->$/;
 const evli = (p) => (p.startsWith(EV + '/') ? '~/' + path.relative(EV, p) : p);
-const kopyaMetni = (asil, metin) => `<!-- defter-asil: ${asil} -->\n> Ortak kural. Aslı \`${evli(asil)}\`: değişiklik oraya yazılır, burası kendiliğinden yenilenir. İçindeki yollar aslının klasörüne göredir.\n\n${metin}`;
+const kopyaMetni = (asil, metin) => `<!-- defter-asil: ${asil} -->\n> ${cevir('sharedRuleNote', { path: evli(asil) })}\n\n${metin}`;
 function kopyalar(a) {
   const dir = path.join(a.kok, ORTAK_KLASOR);
   let l; try { l = fs.readdirSync(dir); } catch { return []; }
@@ -180,7 +190,7 @@ const kopyaYolu = (a, asil) => path.join(a.kok, ORTAK_KLASOR, `${path.basename(a
 function ortakEsitle() {
   for (const a of alanlar) for (const k of a.id === GENEL ? [] : kopyalar(a)) {
     const d = dosyalar.get(k.asil); if (!d) continue;
-    const m = kopyaMetni(k.asil, d.metin); if (m !== k.m) fs.writeFileSync(k.p, m);
+    const m = k.m.split('\n').slice(0, 3).join('\n') + '\n' + d.metin; if (m !== k.m) fs.writeFileSync(k.p, m);
   }
 }
 const rehberOku = (a) => [...icRehber(a), ...kopyalar(a).map((k) => k.asil)];
@@ -202,7 +212,7 @@ function rehberYaz(a, hepsi, sira = siraOku(a)) {
   if (!liste.length && !sira.length) { fs.rmSync(p, { force: true }); return; }
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const satirlar = sirala(new Set(liste), sira).map((y) => '@' + path.relative(path.dirname(p), y).replace(/ /g, '\\ '));
-  fs.writeFileSync(p, `# Clue\n\nBu listeyi Clue uygulaması yazar, elle düzenleme. Claude bu dosyaları her oturumda baştan okur.\n\n${sira.length ? `Kullanıcının okuma sırası. İşe başlarken kuralları bu sırayla dikkate al, önce 1 numara:\n\n${sira.map((y, i) => `${i + 1}. \`${ic(y) ? path.relative(a.kok, y) : evli(y)}\``).join('\n')}\n` : ''}${sira.length && satirlar.length ? '\n' : ''}${satirlar.length ? satirlar.join('\n') + '\n' : ''}`);
+  fs.writeFileSync(p, `# Clue\n\n${cevir('ruleListNote')}\n\n${sira.length ? `${cevir('ruleOrderNote')}\n\n${sira.map((y, i) => `${i + 1}. \`${ic(y) ? path.relative(a.kok, y) : evli(y)}\``).join('\n')}\n` : ''}${sira.length && satirlar.length ? '\n' : ''}${satirlar.length ? satirlar.join('\n') + '\n' : ''}`);
 }
 function dogalBaslangic(a) {
   const l = [];
@@ -229,14 +239,14 @@ function ajan(a) {
 
 function gorunurluk(a, p, istenen) {
   const d = dosyalar.get(p);
-  if (!d) throw hata(404, 'Dosya bulunamadı.');
-  if (a.id === GENEL) throw hata(400, 'Bu ayar tek tek ajanlar için. Soldan bir ajan seç.');
-  if (d.hafiza) throw hata(400, 'Hafıza dosyalarını Claude kendi yönetir.');
+  if (!d) throw hata(404, 'errFileNotFound');
+  if (a.id === GENEL) throw hata(400, 'errPerAgent');
+  if (d.hafiza) throw hata(400, 'memoryManaged');
   const yabanci = d.alan !== a.id && d.alan !== GENEL;
   const ap = path.join(a.kok, '.claude/settings.local.json');
   const ham = oku(ap);
   let j;
-  try { j = JSON.parse(ham || '{}'); } catch { throw hata(409, `${ap} bozuk JSON içeriyor, dokunmadım.`); }
+  try { j = JSON.parse(ham || '{}'); } catch { throw hata(409, 'errBrokenJson', null, { path: ap }); }
   const yasak = `Read(/${p})`;
   const deny = (j.permissions?.deny || []).filter((x) => x !== yasak);
   const haric = (j.claudeMdExcludes || []).filter((x) => x !== p);
@@ -262,7 +272,7 @@ function gorunurluk(a, p, istenen) {
   const sira = siraOku(a);
   if (sira.length && sira.includes(p) !== (s === 'bastan')) rehberYaz(a, rehber, s === 'bastan' ? [...sira, p] : sira.filter((x) => x !== p));
   const oldu = istenen === 'gerekince' ? !['bastan', 'gizli'].includes(s) : s === istenen || (istenen === 'gizli' && yabanci && !s);
-  if (!oldu) throw hata(409, 'Başka bir ayar dosyası bunu engelliyor (~/.claude/settings.json veya .claude/settings.json).');
+  if (!oldu) throw hata(409, 'errBlocked');
 }
 
 // ---------- simgeler: emoji, "ikon:ad:#renk" veya küçük PNG ----------
@@ -285,7 +295,7 @@ function sinirlar() {
 const disari = (d) => ({ yol: d.yol, alan: d.alan, rel: d.rel, hafiza: d.hafiza, baslik: d.baslik, satir: d.satir, mtime: d.mtime,
   baglar: d.baglar.filter((l) => l.hedef || l.kirik).map((l) => ({ ref: l.ref, tur: l.tur, hedef: l.hedef, kirik: !!l.kirik })) });
 const durum = () => ({
-  alanlar: alanlar.map((a) => ({ id: a.id, ad: a.ad, kok: a.kok })),
+  alanlar: alanlar.map((a) => ({ id: a.id, ad: a.id === GENEL ? cevir('allAgents') : a.ad, kok: a.kok })),
   dosyalar: [...dosyalar.values()].map(disari),
   ajanlar: Object.fromEntries(alanlar.map((a) => [a.id, ajan(a)])),
   sinirlar: sinirlar(),
@@ -296,21 +306,21 @@ const durum = () => ({
 });
 
 // ---------- dosya işlemleri ----------
-const dosyaSart = (p) => dosyalar.get(p) || (() => { throw hata(404, 'Dosya bulunamadı. Taşınmış veya silinmiş olabilir.'); })();
+const dosyaSart = (p) => dosyalar.get(p) || (() => { throw hata(404, 'errFileMoved'); })();
 function yeniYol(a, rel) {
-  if (typeof rel !== 'string' || !rel.trim()) throw hata(400, 'Dosya adı boş.');
+  if (typeof rel !== 'string' || !rel.trim()) throw hata(400, 'errNameEmpty');
   if (!rel.endsWith('.md')) rel += '.md';
   const p = path.resolve(a.kok, rel);
-  if (!p.startsWith(a.kok + '/') || rel.split('/').some((x) => x === '..' || ATLA.has(x) || x === '.git')) throw hata(400, 'Bu yola dosya konamaz.');
+  if (!p.startsWith(a.kok + '/') || rel.split('/').some((x) => x === '..' || ATLA.has(x) || x === '.git')) throw hata(400, 'errPathNotAllowed');
   let ust = path.dirname(p);
   while (!fs.existsSync(ust)) ust = path.dirname(ust);
-  if (!(fs.realpathSync(ust) + '/').startsWith(fs.realpathSync(a.kok) + '/')) throw hata(400, 'Bu yol klasörün dışına çıkıyor.');
-  if (fs.existsSync(p)) throw hata(409, 'Bu adda bir dosya zaten var.');
+  if (!(fs.realpathSync(ust) + '/').startsWith(fs.realpathSync(a.kok) + '/')) throw hata(400, 'errPathOutside');
+  if (fs.existsSync(p)) throw hata(409, 'errFileExists');
   return p;
 }
 function tasi(p, rel) {
   const d = dosyaSart(p);
-  if (d.hafiza) throw hata(400, 'Hafıza dosyalarını Claude kendi yönetir.');
+  if (d.hafiza) throw hata(400, 'memoryManaged');
   const a = alanBul(d.alan);
   const y = yeniYol(a, rel);
   const isler = new Map();
@@ -355,41 +365,38 @@ function tasi(p, rel) {
 }
 function bagla(kimden, kime) {
   const a = dosyaSart(kimden), b = dosyaSart(kime);
-  if (kimden === kime) throw hata(400, 'Dosya kendine bağlanamaz.');
-  if (a.baglar.some((l) => l.hedef === kime)) throw hata(409, 'Bu iki dosya zaten bağlı.');
+  if (kimden === kime) throw hata(400, 'errLinkSelf');
+  if (a.baglar.some((l) => l.hedef === kime)) throw hata(409, 'errAlreadyLinked');
   const kok = baglam(a).kok;
   const ref = kime.startsWith(kok + '/') ? path.relative(kok, kime) : '~/' + path.relative(EV, kime);
   const satir = `- \`${ref}\`: ${b.baslik}`;
   let m = a.metin.replace(/\s*$/, '\n');
-  const bas = /^## İlgili dosyalar[ \t]*\n/m.exec(m);
+  const bas = new RegExp(`^## (?:${herDilde('relatedFiles')})[ \\t]*\\n`, 'm').exec(m);
   if (bas) {
     const from = bas.index + bas[0].length;
     const sonraki = m.slice(from).search(/^#{1,2} /m);
     const son = sonraki < 0 ? m.length : from + sonraki;
     m = m.slice(0, son).replace(/\s*$/, '\n') + satir + '\n' + (sonraki < 0 ? '' : '\n' + m.slice(son));
-  } else m += `\n## İlgili dosyalar\n\n${satir}\n`;
+  } else m += `\n## ${cevir('relatedFiles')}\n\n${satir}\n`;
   yaz(kimden, m);
   baglariKur();
 }
 
 // ---------- Claude ----------
 const sohbetler = new Map();
-const TALIMAT = {
-  oku: 'Clue uygulamasının içindesin. Kullanıcı kural ve not dosyalarını burada görüyor. Bu sohbet salt okunur: dosya yazamazsın, not dosyası açma. Değişiklik gerekiyorsa ne değişeceğini söyle ve kullanıcıya sohbetin altından "Düzenleyebilir" kipine geçmesini öner.',
-  duzenle: 'Clue uygulamasının içindesin. Kullanıcı kural ve not dosyalarını burada görüyor, yaptığın değişiklik ekranına anında yansır. Yalnız istenen dosyaları değiştir. Terminal komutun yok. Dosya taşıma, yeniden adlandırma ve silmeyi kullanıcı uygulamadan yapar.',
-};
+const ACIK_DOSYA = new RegExp(`^\\[(?:${herDilde('openFileNote', '[^\\]]*')})\\]\\s*`);
 function sohbet(req, res, g) {
   const a = alanBul(g.alan);
-  if (!a) throw hata(400, 'Ajan bulunamadı.');
-  if (typeof g.mesaj !== 'string' || !g.mesaj.trim()) throw hata(400, 'Mesaj boş.');
-  if (g.oturum && !/^[0-9a-f-]{36}$/.test(g.oturum)) throw hata(400, 'Oturum geçersiz.');
+  if (!a) throw hata(400, 'errAgentNotFound');
+  if (typeof g.mesaj !== 'string' || !g.mesaj.trim()) throw hata(400, 'errMessageEmpty');
+  if (g.oturum && !/^[0-9a-f-]{36}$/.test(g.oturum)) throw hata(400, 'errSession');
   const mod = g.mod === 'duzenle' ? 'duzenle' : 'oku';
   const model = ['opus', 'sonnet', 'haiku'].includes(g.model) ? g.model : null;
   const acik = g.dosya && dosyalar.get(g.dosya);
-  const mesaj = (acik ? `[Ekranda açık dosya: ${acik.yol}]\n\n` : '') + g.mesaj;
+  const mesaj = (acik ? `[${cevir('openFileNote', { path: acik.yol })}]\n\n` : '') + g.mesaj;
   const arac = mod === 'duzenle' ? 'Read,Grep,Glob,Edit,Write' : 'Read,Grep,Glob';
   const arg = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', arac, '--strict-mcp-config',
-    '--permission-mode', mod === 'duzenle' ? 'acceptEdits' : 'manual', '--permission-prompts', 'none', '--append-system-prompt', TALIMAT[mod]];
+    '--permission-mode', mod === 'duzenle' ? 'acceptEdits' : 'manual', '--permission-prompts', 'none', '--append-system-prompt', cevir(mod === 'duzenle' ? 'instructionsEdit' : 'instructionsRead')];
   if (model) arg.push('--model', model);
   if (g.oturum) arg.push('--resume', g.oturum, ...(g.catalla ? ['--fork-session'] : []));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|DEFTER)/.test(k)));
@@ -415,8 +422,8 @@ function sohbet(req, res, g) {
   c.stdout.setEncoding('utf8');
   c.stdout.on('data', (d) => { kalan += d; const s = kalan.split('\n'); kalan = s.pop(); s.forEach(isle); });
   c.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-  c.on('error', (e) => { yolla({ t: 'son', hata: `Claude başlatılamadı: ${e.message}` }); res.end(); });
-  c.on('close', (kod) => { sohbetler.delete(id); if (kalan) isle(kalan); if (!bitti) yolla({ t: 'son', hata: kod === null ? 'Durduruldu.' : `Claude ${kod} koduyla kapandı. ${err.trim()}` }); res.end(); });
+  c.on('error', (e) => { yolla({ t: 'son', hata: cevir('errClaudeStart', { reason: e.message }) }); res.end(); });
+  c.on('close', (kod) => { sohbetler.delete(id); if (kalan) isle(kalan); if (!bitti) yolla({ t: 'son', hata: kod === null ? cevir('stopped') : cevir('errClaudeExit', { code: kod, detail: err.trim() }) }); res.end(); });
   res.on('close', () => { if (!bitti) c.kill(); });
   c.stdin.end(mesaj);
 }
@@ -472,14 +479,14 @@ function sohbetListesi() {
       if (!e || e.boy !== k.boy) {
         const m = parcaOku(k.p, Math.max(0, k.boy - 400e3), k.boy).toString('utf8');
         const son = (re) => { const l = [...m.matchAll(re)]; try { return l.length ? JSON.parse(`"${l.at(-1)[1]}"`) : null; } catch { return null; } };
-        e = { boy: k.boy, baslik: son(/"customTitle":"((?:[^"\\]|\\.)*)"/g) || son(/"aiTitle":"((?:[^"\\]|\\.)*)"/g) || son(/"lastPrompt":"((?:[^"\\]|\\.)*)"/g) || e?.baslik || 'Adsız sohbet' };
+        e = { boy: k.boy, baslik: son(/"customTitle":"((?:[^"\\]|\\.)*)"/g) || son(/"aiTitle":"((?:[^"\\]|\\.)*)"/g) || son(/"lastPrompt":"((?:[^"\\]|\\.)*)"/g) || e?.baslik || '' };
         basliklar.set(k.p, e);
       }
-      return { id: k.id, cli: k.id, terminal: true, alan: a.id, klasor: a.ad, baslik: e.baslik.replace(/^\[Ekranda açık dosya:[^\]]*\]\s*/, '').slice(0, 90), mtime: k.mtime };
+      return { id: k.id, cli: k.id, terminal: true, alan: a.id, klasor: a.ad, baslik: e.baslik.replace(ACIK_DOSYA, '').slice(0, 90), mtime: k.mtime };
     })(k));
   }
   // Clue'da taşınanlar. Hedef klasör silinmişse sohbet kendi klasöründe görünür.
-  return out.map((s) => { const a = alanBul(oturumlar.tasinan(s.id)); return a && a.id !== GENEL ? { ...s, alan: a.id, klasor: a.ad, tasindi: s.klasor || 'Klasörsüz' } : s; });
+  return out.map((s) => { const a = alanBul(oturumlar.tasinan(s.id)); return a && a.id !== GENEL ? { ...s, alan: a.id, klasor: a.ad, tasindi: s.klasor || cevir('noFolder') } : s; });
 }
 function dokunulan(a, ad, g) {
   const tek = g?.file_path || g?.notebook_path;
@@ -538,26 +545,26 @@ function masaustunuIzle() {
 }
 
 // ---------- http ----------
-const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+const TURLER = { '.json': 'application/json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 const govde = (req) => new Promise((ok, no) => {
   let s = ''; req.setEncoding('utf8');
-  req.on('data', (d) => { s += d; if (s.length > 5e6) { no(hata(413, 'Çok büyük.')); req.destroy(); } });
-  req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { no(hata(400, 'Bozuk istek.')); } });
+  req.on('data', (d) => { s += d; if (s.length > 5e6) { no(hata(413, 'errTooLarge')); req.destroy(); } });
+  req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { no(hata(400, 'errBadRequest')); } });
 });
 const YOLLAR = {
   'GET /api/durum': () => durum(),
   'GET /api/dosya': (q) => { const d = dosyaSart(q.get('p')); return { metin: d.metin, ozet: ozet(d.metin) }; },
   'POST /api/dosya': (q, g) => {
     const d = dosyaSart(g.p);
-    if (typeof g.metin !== 'string') throw hata(400, 'Metin yok.');
+    if (typeof g.metin !== 'string') throw hata(400, 'errNoText');
     const disk = oku(g.p);
-    if (disk !== null && ozet(disk) !== g.ozet) throw hata(409, 'Dosya sen yazarken değişti.', { metin: disk, ozet: ozet(disk) });
+    if (disk !== null && ozet(disk) !== g.ozet) throw hata(409, 'errChangedWhileWriting', { metin: disk, ozet: ozet(disk) });
     yaz(d.yol, g.metin); baglariKur();
     bildir({ t: 'degisti', yollar: [d.yol], kaynak: g.istemci });
     return { ozet: ozet(g.metin) };
   },
   'POST /api/yeni': (q, g) => {
-    const a = alanBul(g.alan); if (!a) throw hata(400, 'Klasör bulunamadı.');
+    const a = alanBul(g.alan); if (!a) throw hata(400, 'errFolderNotFound');
     const p = yeniYol(a, g.rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, `# ${path.basename(p, '.md')}\n`, { flag: 'wx' });
@@ -567,10 +574,10 @@ const YOLLAR = {
   // Yeni ajan: masaüstünde klasör + AGENTS.md. Klasör var ama içinde MD yoksa yalnız dosya eklenir.
   'POST /api/yeni-klasor': (q, g) => {
     const ad = typeof g.ad === 'string' ? g.ad.trim() : '', kok = path.join(TARANAN, ad);
-    if (!ad || ad.length > 100 || /[\/\\:\0]/.test(ad) || ad.startsWith('.') || ad.endsWith('.app') || ad === GENEL || kok === BURASI) throw hata(400, 'Bu ad klasör adı olamaz.');
-    if (alanlar.some((a) => a.id.toLowerCase() === ad.toLowerCase())) throw hata(409, 'Bu adda bir klasör zaten var.');
+    if (!ad || ad.length > 100 || /[\/\\:\0]/.test(ad) || ad.startsWith('.') || ad.endsWith('.app') || ad === GENEL || kok === BURASI) throw hata(400, 'errFolderName');
+    if (alanlar.some((a) => a.id.toLowerCase() === ad.toLowerCase())) throw hata(409, 'errFolderExists');
     const st = fs.lstatSync(kok, { throwIfNoEntry: false });
-    if (st && !st.isDirectory()) throw hata(409, 'Masaüstünde bu adda başka bir şey var.');
+    if (st && !st.isDirectory()) throw hata(409, 'errDesktopTaken');
     fs.mkdirSync(kok, { recursive: true });
     const p = path.join(kok, 'AGENTS.md');
     if (!fs.existsSync(p)) fs.writeFileSync(p, `# ${ad}\n`, { flag: 'wx' });
@@ -581,26 +588,26 @@ const YOLLAR = {
   'POST /api/bagla': (q, g) => { bagla(g.kimden, g.kime); bildir({ t: 'degisti', yollar: [g.kimden] }); return {}; },
   'POST /api/cop': async (q, g) => {
     const d = dosyaSart(g.p); surumSakla(d.yol, d.metin, 'sen');
-    await new Promise((ok, no) => execFile('/usr/bin/trash', [d.yol], (e) => (e ? no(hata(500, 'Çöp Sepeti\'ne taşınamadı.')) : ok())));
+    await new Promise((ok, no) => execFile('/usr/bin/trash', [d.yol], (e) => (e ? no(hata(500, 'errTrash')) : ok())));
     for (const x of alanlar) if (x.id !== GENEL) { const l = rehberOku(x), s = siraOku(x), f = (q) => q !== d.yol; if (l.includes(d.yol) || s.includes(d.yol)) rehberYaz(x, l.filter(f), s.filter(f)); }
     tara(); bildir({ t: 'degisti', yollar: [d.yol] }); return {};
   },
   'POST /api/gorunurluk': (q, g) => {
-    const a = alanBul(g.alan); if (!a) throw hata(400, 'Ajan bulunamadı.');
-    if (!['bastan', 'gerekince', 'gizli'].includes(g.durum)) throw hata(400, 'Durum geçersiz.');
+    const a = alanBul(g.alan); if (!a) throw hata(400, 'errAgentNotFound');
+    if (!['bastan', 'gerekince', 'gizli'].includes(g.durum)) throw hata(400, 'errState');
     for (const p of g.yollar || [g.p]) gorunurluk(a, p, g.durum);
     bildir({ t: 'degisti', yollar: [] }); return {};
   },
   'POST /api/sira': (q, g) => {
-    const a = alanBul(g.alan); if (!a || a.id === GENEL) throw hata(400, 'Ajan bulunamadı.');
-    if (!Array.isArray(g.yollar)) throw hata(400, 'Sıra geçersiz.');
+    const a = alanBul(g.alan); if (!a || a.id === GENEL) throw hata(400, 'errAgentNotFound');
+    if (!Array.isArray(g.yollar)) throw hata(400, 'errOrder');
     const b = new Set(bastanlar(a)), l = [...new Set(g.yollar)].filter((p) => b.has(p));
     rehberYaz(a, rehberOku(a), l.length ? [...l, ...sirala(b, siraOku(a)).filter((p) => !l.includes(p))] : []);
     bildir({ t: 'degisti', yollar: [] }); return {};
   },
   'POST /api/simge': (q, g) => {
-    if (typeof g.k !== 'string' || !alanlar.some((a) => g.k === a.kok || g.k.startsWith(a.kok + '/') || (a.hafiza && g.k.startsWith(a.hafiza + '/')))) throw hata(400, 'Bu yola simge verilemez.');
-    if (g.s && !simgeUygun(g.s)) throw hata(400, 'Bu simge olmadı. Bir emoji veya resim seç.');
+    if (typeof g.k !== 'string' || !alanlar.some((a) => g.k === a.kok || g.k.startsWith(a.kok + '/') || (a.hafiza && g.k.startsWith(a.hafiza + '/')))) throw hata(400, 'errIconPath');
+    if (g.s && !simgeUygun(g.s)) throw hata(400, 'errIcon');
     if (g.s) simgeler[g.k] = g.s; else delete simgeler[g.k];
     simgeYaz(); bildir({ t: 'degisti', yollar: [] }); return {};
   },
@@ -609,39 +616,39 @@ const YOLLAR = {
     return fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.md')).sort().reverse().map((x) => { const [z, k] = x.slice(0, -3).split('-'); return { id: x, zaman: Number(z), kim: k, metin: oku(path.join(dir, x)) }; }) : [];
   },
   'GET /api/ara': (q) => {
-    const s = (q.get('q') || '').toLocaleLowerCase('tr'); if (s.length < 2) return [];
+    const s = (q.get('q') || '').toLocaleLowerCase(dil()); if (s.length < 2) return [];
     const out = [];
     for (const d of dosyalar.values()) {
-      const i = d.metin.toLocaleLowerCase('tr').indexOf(s);
+      const i = d.metin.toLocaleLowerCase(dil()).indexOf(s);
       if (i >= 0) { const b = d.metin.lastIndexOf('\n', i) + 1, e = d.metin.indexOf('\n', i); out.push({ yol: d.yol, satir: d.metin.slice(b, e < 0 ? undefined : e).trim().slice(0, 160) }); }
       if (out.length >= 40) break;
     }
     return out;
   },
-  'GET /api/sohbetler': () => [...sohbetListesi(), ...chatler()],
+  'GET /api/sohbetler': () => [...sohbetListesi(), ...chatler()].map((s) => (s.baslik ? s : { ...s, baslik: cevir('untitledChat') })),
   'POST /api/kopya-sil': (q, g) => { const a = alanBul(g.alan); for (const k of a ? kopyalar(a) : []) if (k.asil === g.asil) fs.rmSync(k.p); bildir({ t: 'degisti', yollar: [] }); return {}; },
-  'POST /api/arsiv': (q, g) => { if (!['defter', 'claude', 'cikar'].includes(g.nerede)) throw hata(400, 'Arşiv seçimi geçersiz.'); oturumlar.arsivle(g.id, g.nerede); bildir({ t: 'sohbetler' }); return {}; },
+  'POST /api/arsiv': (q, g) => { if (!['defter', 'claude', 'cikar'].includes(g.nerede)) throw hata(400, 'errArchive'); oturumlar.arsivle(g.id, g.nerede); bildir({ t: 'sohbetler' }); return {}; },
   'POST /api/sohbet-tasi': (q, g) => {
     const s = sohbetListesi().find((x) => x.id === g.id);
-    if (!s) throw hata(404, 'Sohbet bulunamadı.');
-    if (g.alan !== null && (g.alan === GENEL || !alanBul(g.alan))) throw hata(400, 'Klasör bulunamadı.');
+    if (!s) throw hata(404, 'errChatNotFound');
+    if (g.alan !== null && (g.alan === GENEL || !alanBul(g.alan))) throw hata(400, 'errFolderNotFound');
     oturumlar.tasi(s.id, g.alan); bildir({ t: 'sohbetler' }); return {};
   },
   'POST /api/claude-ac': async (q, g) => {
-    if (!/^(local_)?[0-9a-f-]{36}$/.test(g.id || '')) throw hata(400, 'Sohbet geçersiz.');
-    await new Promise((ok, no) => execFile('/usr/bin/open', [`claude://claude.ai/${g.id.startsWith('local_') ? 'epitaxy' : 'chat'}/${g.id}`], (e) => (e ? no(hata(500, 'Claude uygulaması açılamadı.')) : ok()))); return {};
+    if (!/^(local_)?[0-9a-f-]{36}$/.test(g.id || '')) throw hata(400, 'errChat');
+    await new Promise((ok, no) => execFile('/usr/bin/open', [`claude://claude.ai/${g.id.startsWith('local_') ? 'epitaxy' : 'chat'}/${g.id}`], (e) => (e ? no(hata(500, 'errClaudeApp')) : ok()))); return {};
   },
   'POST /api/dur': (q, g) => { sohbetler.get(g.id)?.kill(); return {}; },
 };
 
-const sunucu = http.createServer(async (req, res) => {
+const istek = async (req, res) => {
   const json = (kod, o) => { res.writeHead(kod, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   try {
-    if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) return json(403, { hata: 'Yasak.' });
+    if (![`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host)) return json(403, { hata: cevir('errForbidden') });
     const u = new URL(req.url, `http://${req.headers.host}`);
     if (u.pathname.startsWith('/api/') || u.pathname === '/resim') {
       const k = req.headers['x-anahtar'] || (req.method === 'GET' ? u.searchParams.get('k') : null);
-      if (k !== ANAHTAR) return json(403, { hata: 'Sayfayı yenile, uygulama yeniden başlamış.' });
+      if (k !== ANAHTAR) return json(403, { hata: cevir('errReload') });
     }
     if (u.pathname === '/api/olay') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
@@ -650,28 +657,29 @@ const sunucu = http.createServer(async (req, res) => {
     if (u.pathname === '/resim') {
       const d = dosyaSart(u.searchParams.get('d')), p = path.resolve(path.dirname(d.yol), u.searchParams.get('p') || '');
       const tur = TURLER[path.extname(p).toLowerCase()];
-      if (!tur?.startsWith('image/') || !p.startsWith(TARANAN + '/') || !fs.existsSync(p)) return json(404, { hata: 'Görsel yok.' });
+      if (!tur?.startsWith('image/') || !p.startsWith(TARANAN + '/') || !fs.existsSync(p)) return json(404, { hata: cevir('errNoImage') });
       res.writeHead(200, { 'content-type': tur }); return void fs.createReadStream(p).pipe(res);
     }
     if (u.pathname.startsWith('/api/')) {
       const g = req.method === 'POST' ? await govde(req) : null;
       if (u.pathname === '/api/sohbet' && g) return sohbet(req, res, g);
       const f = YOLLAR[`${req.method} ${u.pathname}`];
-      if (!f) return json(404, { hata: 'Yok.' });
+      if (!f) return json(404, { hata: cevir('errNone') });
       return json(200, await f(u.searchParams, g));
     }
     const pub = path.join(BURASI, 'public');
     const p = path.join(pub, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
-    if (!p.startsWith(pub + '/') || !fs.existsSync(p) || !TURLER[path.extname(p)]) return json(404, { hata: 'Yok.' });
+    if (!p.startsWith(pub + '/') || !fs.existsSync(p) || !TURLER[path.extname(p)]) return json(404, { hata: cevir('errNone') });
     const bas = { 'content-type': TURLER[path.extname(p)], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
       'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'" };
     const ic = await fsp.readFile(p);
-    res.writeHead(200, bas); res.end(p.endsWith('index.html') ? ic.toString().replace('__ANAHTAR__', ANAHTAR) : ic);
+    res.writeHead(200, bas); res.end(p.endsWith('index.html') ? ic.toString().replace('__ANAHTAR__', ANAHTAR).replace('__DILLER__', Object.keys(DILLER).join(',')) : ic);
   } catch (e) {
     if (!e.kod) console.error(e);
-    if (!res.headersSent) json(typeof e.kod === 'number' ? e.kod : 500, { hata: e.kod ? e.message : 'Beklenmeyen hata: ' + e.message, ...(e.ek || {}) }); else res.end();
+    if (!res.headersSent) json(typeof e.kod === 'number' ? e.kod : 500, { hata: e.kod ? e.message : cevir('errUnexpected') + e.message, ...(e.ek || {}) }); else res.end();
   }
-});
+};
+const sunucu = http.createServer((req, res) => istekDili.run(Object.hasOwn(DILLER, req.headers['x-dil'] || '') ? req.headers['x-dil'] : 'en', () => istek(req, res)));
 const kapat = () => { for (const c of sohbetler.values()) c.kill(); process.exit(0); };
 process.on('SIGTERM', kapat); process.on('SIGINT', kapat);
 tara(); izle(); sohbetleriIzle(); masaustunuIzle();

@@ -375,3 +375,5 @@ dialog.gec{width:min(880px,94vw)}
 @media (max-width:1000px){.sutunlar,.gecizgara{grid-template-columns:1fr}.sutun>p{min-height:0}.sayfa{padding:24px 28px 90px}}
 @media (max-width:760px){body{grid-template-columns:200px minmax(0,1fr) auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.genelbas{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.dilsec{flex:none;font-size:12.5px}

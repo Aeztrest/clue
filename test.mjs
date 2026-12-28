@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import v8 from 'node:v8';
 import { spawn } from 'node:child_process';
+import { cevirici, dilBul } from './public/ceviri.js';
 
 const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'defter-')));
 const y = (p, m) => { fs.mkdirSync(path.dirname(path.join(T, p)), { recursive: true }); fs.writeFileSync(path.join(T, p), m); return path.join(T, p); };
@@ -94,7 +95,7 @@ test('taşıma bütün göndermeleri düzeltir', async () => {
 });
 test('bağlama bir kez ekler', async () => {
   assert.equal((await api('bagla', { kimden: A, kime: YALNIZ })).kod, 200);
-  assert.match(oku('kok/Ajan Bir/AGENTS.md'), /## İlgili dosyalar\n\n- `baska\/yalniz\.md`: Yalnız\n$/);
+  assert.match(oku('kok/Ajan Bir/AGENTS.md'), /## Related files\n\n- `baska\/yalniz\.md`: Yalnız\n$/);
   assert.equal(await hal(YALNIZ), 'yol'); assert.equal((await api('bagla', { kimden: A, kime: YALNIZ })).kod, 409);
 });
 test('dışarıdan değişen dosyanın eski hâli saklanır', async () => {
@@ -174,4 +175,44 @@ test('normal sohbetler Claude\'un önbelleğinden okunur, bozuk kayıt listeyi s
   const l = await al(); assert.deepEqual(l.map((x) => [x.id, x.baslik, x.sabit, x.klasor]), [[id(1), 'Sohbet 1', false, null], [id(3), 'Sohbet 3', true, 'Proje']]); assert.ok(!JSON.stringify(l).includes('sizmasin'));
   fs.writeFileSync(path.join(T, 'onbellek/1/00/b'), Buffer.from([0xff, 0x11, 2, 5, 9, 9])); assert.equal((await al()).length, 2);
   assert.equal((await api('sohbet-tasi', { id: id(1), alan: 'Ajan İki' })).kod, 404);
+});
+
+const DILDIR = path.join(import.meta.dirname, 'public/diller');
+const METIN = Object.fromEntries(fs.readdirSync(DILDIR).map((x) => [x.slice(0, -5), JSON.parse(fs.readFileSync(path.join(DILDIR, x), 'utf8'))]));
+const parcalar = (m) => [...new Set((typeof m === 'object' ? Object.values(m).join(' ') : m).match(/\{\w+\}/g) || [])].sort();
+test('dil dosyaları tutarlı: İngilizce ve Türkçe tam, diğerlerinde fazladan anahtar yok', () => {
+  assert.deepEqual(Object.keys(METIN.tr).sort(), Object.keys(METIN.en).sort());
+  for (const [d, m] of Object.entries(METIN)) {
+    assert.equal(Intl.getCanonicalLocales(d)[0], d, `${d}.json: not a language code`);
+    for (const [k, v] of Object.entries(m)) {
+      assert.ok(k in METIN.en, `${d}.json: unknown key ${k}`);
+      assert.deepEqual(parcalar(v), parcalar(METIN.en[k]), `${d}.json: ${k} must keep the same {placeholders}`);
+      if (typeof v === 'object') assert.ok(v.other, `${d}.json: ${k} needs "other"`);
+    }
+  }
+});
+test('koddaki her metin anahtarı var, kullanılmayan anahtar yok', () => {
+  const kod = ['server.mjs', 'oturum.mjs', 'mac/main.swift', ...fs.readdirSync(path.join(import.meta.dirname, 'public')).filter((x) => x.endsWith('.js')).map((x) => 'public/' + x)].map((x) => fs.readFileSync(path.join(import.meta.dirname, x), 'utf8')).join('\n');
+  for (const [, k] of kod.matchAll(/(?:\bcevir\(|\bhata\(\d+, )['"](\w+)['"]/g)) assert.ok(k in METIN.en, `missing in en.json: ${k}`);
+  for (const x of fs.readdirSync(path.join(import.meta.dirname, 'public')).filter((f) => /\.js$/.test(f) && f !== 'dil.js')) {
+    const m = fs.readFileSync(path.join(import.meta.dirname, 'public', x), 'utf8'), al = /import \{([^}]*)\} from '\.\/dil\.js'/.exec(m)?.[1] || '';
+    for (const ad of ['cevir', 'LOKAL', 'DIL']) assert.ok(!new RegExp(`\\b${ad}\\b`).test(m.replace(/^import .*$/gm, '')) || new RegExp(`\\b${ad}\\b`).test(al), `${x}: ${ad} is not imported from dil.js`);
+  }
+  for (const k of Object.keys(METIN.en)) assert.ok(new RegExp(`['"]${k}['"]`).test(kod), `not used in the code: ${k}`);
+});
+test('eksik metin İngilizceye düşer, sayı ve tercih sırası doğru işler', () => {
+  const c = cevirici('tr', { a: 'Merhaba {ad}' }, { a: 'Hello {ad}', b: 'Only English', n: { one: '{n} file', other: '{n} files' } });
+  assert.deepEqual([c('a', { ad: 'Clue' }), c('b'), c('yok')], ['Merhaba Clue', 'Only English', 'yok']);
+  const e = cevirici('en', METIN.en, METIN.en); assert.deepEqual([e('fileCount', { n: 1 }), e('fileCount', { n: 2 })], ['1 file', '2 files']);
+  assert.deepEqual([dilBul(['en-TR', 'tr-TR'], ['en', 'tr']), dilBul(['ja', 'tr-TR'], ['en', 'tr']), dilBul(['ja'], ['en', 'tr'])], ['en', 'tr', 'en']);
+});
+test('sunucu sayfanın dilinde yanıt verir, bilinmeyen dilde İngilizce', async () => {
+  const de = async (d, yol = 'dosya?p=/yok') => (await api(yol, null, { 'x-anahtar': K, 'x-dil': d })).j;
+  for (const [d, m] of [['tr', METIN.tr], ['en', METIN.en], ['xx', METIN.en], ['constructor', METIN.en]]) assert.equal((await de(d)).hata, m.errFileMoved);
+  assert.equal((await de('tr', 'durum')).alanlar.find((a) => a.id === 'genel').ad, METIN.tr.allAgents);
+});
+test('başka dilde yazılmış bağlantı bölümü tanınır', async () => {
+  const a = y('kok/Ajan Bir/baska/eski-dil.md', '# Eski\n\n## İlgili dosyalar\n\n- `baska/x.md`: X\n'); await new Promise((r) => setTimeout(r, 900));
+  assert.equal((await api('bagla', { kimden: a, kime: NOT })).kod, 200);
+  const m = fs.readFileSync(a, 'utf8'); assert.ok(!m.includes('## Related files'), m); assert.match(m, /baska\/x\.md`: X\n- `/);
 });

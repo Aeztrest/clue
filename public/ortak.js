@@ -1,3 +1,4 @@
+import { cevir, DIL } from './dil.js';
 import { marked, Renderer } from './vendor/marked.esm.js';
 export const ANAHTAR = document.querySelector('meta[name=anahtar]').content;
 export const ISTEMCI = Math.random().toString(36).slice(2);
@@ -49,10 +50,10 @@ export function isin(sinif = 'isin') {
 export async function api(yol, g) {
   let r;
   try {
-    r = await fetch('/api/' + yol, g ? { method: 'POST', headers: { 'x-anahtar': ANAHTAR, 'content-type': 'application/json' }, body: JSON.stringify(g) } : { headers: { 'x-anahtar': ANAHTAR } });
-  } catch { throw new Error('Uygulamanın sunucusu kapalı. Clue\'yu kapatıp yeniden aç.'); }
+    r = await fetch('/api/' + yol, g ? { method: 'POST', headers: { 'x-anahtar': ANAHTAR, 'x-dil': DIL, 'content-type': 'application/json' }, body: JSON.stringify(g) } : { headers: { 'x-anahtar': ANAHTAR, 'x-dil': DIL } });
+  } catch { throw new Error(cevir('serverDown')); }
   const j = await r.json();
-  if (!r.ok) throw Object.assign(new Error(j.hata || 'İstek başarısız.'), { kod: r.status, ek: j });
+  if (!r.ok) throw Object.assign(new Error(j.hata || cevir('requestFailed')), { kod: r.status, ek: j });
   return j;
 }
 let tz;
@@ -78,7 +79,7 @@ export function mdUret(tokenlar, bagBul = () => null, dosya = null) {
     if (b) return b;
     return /^(https?:|mailto:)/i.test(href) ? `<a href="${kac(href)}" target="_blank" rel="noopener noreferrer">${ic}</a>` : ic;
   };
-  r.image = ({ href, text }) => (dosya && !/^[a-z]+:/i.test(href) ? `<img alt="${kac(text)}" src="/resim?k=${ANAHTAR}&amp;d=${encodeURIComponent(dosya)}&amp;p=${encodeURIComponent(decode(href))}">` : `<span class="ham">[görsel: ${kac(text || href)}]</span>`);
+  r.image = ({ href, text }) => (dosya && !/^[a-z]+:/i.test(href) ? `<img alt="${kac(text)}" src="/resim?k=${ANAHTAR}&amp;d=${encodeURIComponent(dosya)}&amp;p=${encodeURIComponent(decode(href))}">` : `<span class="ham">[${cevir('imageLabel')}: ${kac(text || href)}]</span>`);
   r.text = function (t) {
     const s = t.tokens ? this.parser.parseInline(t.tokens) : kac(t.text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'"));
     return s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => bag(a, b || a) ?? m)

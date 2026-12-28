@@ -31,7 +31,7 @@ function coz(b) {
     if (q.queryKey?.[0] !== 'chat_conversation_list') continue;
     for (const s of (q.state?.data?.pages || [q.state?.data]).flatMap((x) => x?.data || [])) {
       if (!/^[0-9a-f-]{36}$/.test(s?.uuid || '') || s.is_temporary || s.is_archived) continue;
-      l.set(s.uuid, { id: s.uuid, chat: true, baslik: s.name || 'Adsız sohbet', klasor: s.project?.name || null, sabit: !!s.is_starred, arsiv: null, alan: null, cli: null, mtime: Date.parse(s.updated_at) || 0 });
+      l.set(s.uuid, { id: s.uuid, chat: true, baslik: s.name || '', klasor: s.project?.name || null, sabit: !!s.is_starred, arsiv: null, alan: null, cli: null, mtime: Date.parse(s.updated_at) || 0 });
     }
   }
   return [...l.values()];

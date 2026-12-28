@@ -26,6 +26,8 @@ cd clue
 
 `Clue.app`, `~/Applications` içine kurulur ve indirdiğin klasörden çalışır. Klasör taşınırsa yeniden kur. Uygulamasız: `node server.mjs`, sonra <http://localhost:8791>.
 
+Arayüz Türkçe ve İngilizce. Sistem dilini izler, Genel bakış sayfasının sağ üstünden değişir.
+
 Kısayollar: ⌘K ara, ⌘N yeni dosya, ⌘1 genel bakış, ⌘2 harita, ⌘[ geri, ⌃⌘S kenar çubuğu, ⌥⌘C Claude.
 
 ## Nasıl çalışır

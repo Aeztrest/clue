@@ -1,4 +1,5 @@
 // Sütunlu harita: sütun, Claude'un başladığı yerden kaç adımda ulaştığıdır.
+import { cevir } from './dil.js';
 const NS = 'http://www.w3.org/2000/svg';
 const s = (t, oz = {}, ...c) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(oz)) if (v != null) e.setAttribute(k, v); e.append(...c.flat().filter(Boolean)); return e; };
 const kes = (x, n) => (x.length > n ? x.slice(0, n - 1) + '…' : x);
@@ -13,13 +14,13 @@ export function haritaCiz(tuval, { D, id, dosya, ac, bagla }) {
   const kesOrta = (x, n) => (x.length > n ? x.slice(0, Math.ceil(n / 2) - 1) + '…' + x.slice(-Math.floor(n / 2)) : x);
 
   function kur() {
-    const sutun = [{ b: 'Baştan bilir', a: 'oturum açılınca okur', n: [] }, { b: '1 adım', a: 'baştan bildiği dosyada yazıyor', n: [] }, { b: '2 adım ve sonrası', a: 'dolaylı ulaşır', n: [] }, { b: 'Klasörden bulur', a: 'yalnız klasörünü biliyor', n: [] }, { b: 'Haberi yok', a: 'hiçbir kural söz etmiyor', n: [] }];
+    const sutun = [{ b: cevir('alwaysTitle'), a: cevir('stepAlwaysSub'), n: [] }, { b: cevir('stepOne'), a: cevir('stepOneSub'), n: [] }, { b: cevir('stepTwo'), a: cevir('stepTwoSub'), n: [] }, { b: cevir('stepFolder'), a: cevir('stepFolderSub'), n: [] }, { b: cevir('unknownTitle'), a: cevir('stepUnknownSub'), n: [] }];
     const gruplar = new Map();
     for (const d of D.dosyalar) {
       const x = durum[d.yol]; if (!x || (d.hafiza && x.d !== 'bastan')) continue;
       const c = x.d === 'bastan' ? 0 : x.d === 'yol' ? Math.min(x.adim, 2) : x.d === 'klasor' ? 3 : 4;
       if (c >= 3) {
-        const k = c + ':' + (d.alan !== id ? D.alanlar.find((a) => a.id === d.alan).ad : d.rel.includes('/') ? d.rel.split('/').slice(0, d.rel.split('/').length > 2 ? 2 : 1).join('/') + '/' : 'Ana klasör');
+        const k = c + ':' + (d.alan !== id ? D.alanlar.find((a) => a.id === d.alan).ad : d.rel.includes('/') ? d.rel.split('/').slice(0, d.rel.split('/').length > 2 ? 2 : 1).join('/') + '/' : cevir('rootFolder'));
         if (!gruplar.has(k)) gruplar.set(k, { c, k, l: [] }); gruplar.get(k).l.push(d);
       } else sutun[c].n.push({ d, x });
     }
@@ -40,7 +41,7 @@ export function haritaCiz(tuval, { D, id, dosya, ac, bagla }) {
       c.n.forEach((n, j) => { const p = { x: 28 + i * SUT + (n.ic ? 14 : 0), y: UST + j * (Y + ARA), w: G - (n.ic ? 14 : 0), n }; dugumler.push(p); if (n.d) yer.set(n.d.yol, p); else for (const d of n.l) if (!acik.has(n.grup)) yer.set(d.yol, p); });
     });
     const gen = Math.max(28 + sutun.length * SUT, tuval.clientWidth - 2), boy = Math.max(UST + Math.max(...sutun.map((c) => c.n.length)) * (Y + ARA) + 40, tuval.clientHeight - 2);
-    const svg = s('svg', { width: gen, height: boy, viewBox: `0 0 ${gen} ${boy}`, role: 'group', 'aria-label': 'Dosya bağlantı haritası' });
+    const svg = s('svg', { width: gen, height: boy, viewBox: `0 0 ${gen} ${boy}`, role: 'group', 'aria-label': cevir('linkMap') });
     const kenarlar = s('g'), dg = s('g');
     const egri = (x1, y1, x2, y2) => { const k = (x2 - x1) / 2; return `M${x1} ${y1}C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`; };
     const K = [], gorulen = new Set();
@@ -60,8 +61,8 @@ export function haritaCiz(tuval, { D, id, dosya, ac, bagla }) {
     let cek = null;
     for (const p of dugumler) {
       const { n } = p, etiket = n.d ? ad(n.d) : n.ad;
-      const g = s('g', { class: 'dugum' + (n.d ? (n.x?.d === 'bastan' ? ' bastan' : n.x?.d === 'gizli' ? ' gizli' : '') : ' grup'), tabindex: 0, role: n.d ? 'link' : 'button', transform: `translate(${p.x} ${p.y})`, 'aria-label': n.d ? n.d.rel : `${n.ad}, ${n.l.length} dosya` },
-        s('title', {}, n.d ? `${n.d.baslik}\n${n.d.rel}` : `${n.l.length} dosya, açmak için tıkla`),
+      const g = s('g', { class: 'dugum' + (n.d ? (n.x?.d === 'bastan' ? ' bastan' : n.x?.d === 'gizli' ? ' gizli' : '') : ' grup'), tabindex: 0, role: n.d ? 'link' : 'button', transform: `translate(${p.x} ${p.y})`, 'aria-label': n.d ? n.d.rel : `${n.ad}, ${cevir('fileCount', { n: n.l.length })}` },
+        s('title', {}, n.d ? `${n.d.baslik}\n${n.d.rel}` : cevir('clickToOpenFiles', { n: n.l.length })),
         s('rect', { width: p.w, height: Y, rx: 6 }), s('text', { x: 10, y: 20 }, (n.d ? kesOrta : kes)(etiket, n.d ? 27 : 22)), !n.d && s('text', { class: 'sy', x: p.w - 10, y: 20, 'text-anchor': 'end' }, String(n.l.length)));
       const gir = () => (n.d ? ac(n.d.yol) : (acik.has(n.grup) ? acik.delete(n.grup) : acik.add(n.grup), ciz()));
       g.addEventListener('click', () => { if (!cek) gir(); });

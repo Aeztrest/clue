@@ -37,6 +37,8 @@ DEFTER_KOK=/tmp/clue-demo DEFTER_VERI=/tmp/clue-data DEFTER_PORT=8800 node serve
 | `public/app.js` | pages, commands, dialogs |
 | `public/canli.js` | live map |
 | `public/sohbet.js`, `public/sohbetler.js` | chat panel, chat list |
+| `public/diller/` | interface text, one file per language |
+| `public/dil.js`, `public/ceviri.js` | picks the language, finds the text |
 | `public/stil.css` | all colors and styles, theme variables at the top |
 | `mac/` | Swift window, icon, installer |
 | `test.mjs` | tests |
@@ -53,6 +55,16 @@ Names in the code are Turkish. The ones you will meet most:
 | `ara` | search | `ciz` | render |
 
 New code may use English names. Please do not mix a rename into a feature.
+
+## Add a language
+
+1. Copy `public/diller/en.json` to `public/diller/<code>.json`, for example `de.json` or `pt-BR.json`.
+2. Translate the values. Leave the keys and anything in `{braces}` as they are. A text that changes with a number is written as `{ "one": "...", "other": "..." }`, using the [plural categories](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of your language.
+3. Run `npm test`, restart Clue and choose the language at the top right of the Overview page. The Mac menus use the same file.
+
+Keys you have not translated yet appear in English. No other file needs a change.
+
+New interface text goes into `en.json` and `tr.json`, and the code calls `cevir('key')`. If you do not know Turkish, put the English text in `tr.json` too and say so in the pull request.
 
 ## Before you open a pull request
 
