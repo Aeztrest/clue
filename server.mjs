@@ -285,7 +285,7 @@ const simgeUygun = (s) => typeof s === 'string' && (/^ikon:[a-z]+:#[0-9a-f]{6}$/
 function sinirlar() {
   const out = [];
   for (const d of dosyalar.values()) {
-    for (const m of d.metin.matchAll(/^\s*\|\s*`([^`]+\.md)`\s*\|.*\|\s*(\d+)\s*satır\s*\|\s*$/gm)) {
+    for (const m of d.metin.matchAll(/^\s*\|\s*`([^`]+\.md)`\s*\|.*\|\s*(\d+)\s*(?:satır|lines?)\s*\|\s*$/gm)) {
       const h = coz(m[1], 'kod', d.yol, baglam(d)).hedef;
       if (h && dosyalar.get(h).satir > Number(m[2])) out.push({ yol: h, satir: dosyalar.get(h).satir, sinir: Number(m[2]), kaynak: d.yol });
     }

@@ -6,7 +6,7 @@
 
 **See what your Claude agents know. Then change it.**
 
-Every Markdown file your agents read, on one live map.
+A Mac app that puts every Markdown file your agents read on one live map.
 
 [![Tests](https://github.com/justbiar/clue/actions/workflows/test.yml/badge.svg)](https://github.com/justbiar/clue/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f0a030.svg)](LICENSE)
@@ -14,58 +14,63 @@ Every Markdown file your agents read, on one live map.
 ![Zero dependencies](https://img.shields.io/badge/npm_dependencies-0-23273a.svg)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-4caf7d.svg)](CONTRIBUTING.md)
 
-[Türkçe](README.tr.md) · [Install](#install) · [Contribute](#contribute) · [Issues](https://github.com/justbiar/clue/issues)
+[Install](#install) · [Features](#what-you-can-do) · [Privacy](#privacy) · [Contribute](#contribute) · [Türkçe](README.tr.md)
 
-<img src="docs/map.webp" width="100%" alt="Live map: agents, the files they read, and glowing threads while they work">
+<img src="docs/map.webp" width="100%" alt="Live map: two agents at work, with glowing threads to the files they are reading and writing">
 
 </div>
 
 ## Why
 
-You write `CLAUDE.md`, `AGENTS.md`, rules and notes. After a few weeks there are dozens of them, and three questions get hard to answer:
+It starts with one `CLAUDE.md`. Then come `AGENTS.md`, rules, notes and a memory folder. A few weeks later nobody can say:
 
-- Which files does Claude load at the start of a session?
-- Which ones does it open only when it needs them?
-- Which ones has it never heard of?
+- which files Claude loads when a session starts
+- which ones it opens only when it needs them
+- which ones no rule mentions at all
 
-Clue answers all three at a glance and lets you fix the answer by dragging a file. The name comes from *clew*, the ball of thread that led Theseus out of the labyrinth.
+Clue shows all three and lets you change the answer by dragging a file. The name comes from *clew*, the ball of thread that led Theseus out of the labyrinth.
 
-## What it does
+## What you can do
 
-### Shows what each agent sees
+### See what is where
 
-Every folder on your Desktop that contains Markdown is an agent. Drag a file between **always loaded**, **read when needed** and **hidden**. Clue writes the matching Claude Code settings for you.
+Every folder on your Desktop that contains Markdown is an agent. The Overview shows what each one loads, and points out trouble: agents that start without rules, broken links, files over the line limit you set.
 
-<img src="docs/agent.webp" width="100%" alt="Three columns: always loaded, read when needed, hidden">
+<img src="docs/overview.webp" width="100%" alt="Overview page: four agents, each with a bar of always loaded, read when needed and not mentioned files">
 
-### Lights up while Claude works
+### Decide what an agent sees
 
-The map follows your open Claude Code sessions. When an agent reads or edits a file, the thread between them glows. Pull a thread from a file to an agent to connect them, or cut it.
+Drag a file between **Always loaded**, **Read when needed** and **Hidden**. Set which one Claude should consider first. Each always-loaded file shows its lines and an estimated token count, so you know what a session costs before you type a word.
 
-### Edits files where they live
+<img src="docs/agent.webp" width="100%" alt="Agent page with three columns: Always loaded, Read when needed, Hidden">
 
-Nothing is copied or imported. Links between files are clickable, moving a file updates every reference to it, and older versions stay in the history.
+### Watch Claude work
 
-<img src="docs/editor.webp" width="100%" alt="Editing a CLAUDE.md file with its incoming and outgoing links">
+The map follows your open Claude Code sessions. When an agent reads or writes a file, the thread between them glows. Drag the dot on a file to an agent to load it, or cut the thread to hide it.
 
-### Keeps your chats in order
+### Edit files where they live
 
-Your Claude chats and Code sessions, side by side. Pin, search, archive, move a session to another project folder, or continue a copy of it inside Clue.
+Click a paragraph and write. Nothing is imported or copied into a database. Type `[[` to link to another file. Move a file and the links to it are updated. Go back to an older version from History.
 
-<img src="docs/chats.webp" width="100%" alt="Chat list with the move to folder menu open">
+<img src="docs/editor.webp" width="100%" alt="Editing a CLAUDE.md file, with the files it links to listed below">
+
+### Keep your chats in order
+
+Your Claude chats and Code sessions in one list. Search, archive, move a session to another folder, or continue a copy of it inside Clue.
+
+<img src="docs/chats.webp" width="100%" alt="Chat list with the Move to folder menu open">
 
 ### And also
 
-- Share one rule between several agents, always in sync
-- Set the order in which rules should be considered
+- Load one rule in several agents. Edit the original and every copy follows
 - Ask Claude about your rules in a read-only chat, or let it edit them
 - Give agents, folders and files their own icons
 - Light and dark theme
-- English and Turkish. Clue follows your system language, or the one you choose on the Overview page
+- English and Turkish. Clue follows your system language, or the one you pick on the Overview page
 
 ## Install
 
-You need macOS 13 or later, [Node.js 22+](https://nodejs.org) and [Claude Code](https://code.claude.com/docs). The app itself also needs the Xcode command line tools (`xcode-select --install`).
+You need macOS 13 or later, [Node.js 22+](https://nodejs.org), [Claude Code](https://code.claude.com/docs) and the Xcode command line tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/justbiar/clue.git
@@ -73,25 +78,26 @@ cd clue
 ./mac/kur.sh
 ```
 
-This builds `Clue.app` into `~/Applications` and puts a shortcut on your Desktop. The app runs from the cloned folder, so keep it. If you move it, run the script again.
+This builds `Clue.app` into `~/Applications` and puts a shortcut on your Desktop. The app runs from the cloned folder, so keep it. If you move the folder, run the script again.
 
-Prefer the browser? No build needed:
+**No build, just the browser:** run `node server.mjs` and open <http://localhost:8791>.
 
-```bash
-node server.mjs
-```
+**Update:** run `git pull` and `./mac/kur.sh`, then quit Clue and open it again.
 
-Then open <http://localhost:8791>.
+### Shortcuts
 
-## Privacy
-
-- The server listens on `127.0.0.1` only. There is no account and no telemetry.
-- Your files stay in place. History and settings live in `~/Library/Application Support/Clue`.
-- The chat panel runs your own `claude` command, so those messages go to Anthropic like any Claude Code session.
-- Chat lists come from files the Claude desktop app keeps on your Mac. Clue only reads them. Archiving "in Claude too" adds a small marker next to the transcript.
-- Those formats are undocumented, so a Claude update can break the chat lists until Clue catches up.
+| Keys | Action |
+|---|---|
+| <kbd>⌘</kbd> <kbd>K</kbd> | Search or go to a file |
+| <kbd>⌘</kbd> <kbd>N</kbd> | New file |
+| <kbd>⌘</kbd> <kbd>1</kbd> / <kbd>⌘</kbd> <kbd>2</kbd> | Overview / Map |
+| <kbd>⌘</kbd> <kbd>[</kbd> / <kbd>⌘</kbd> <kbd>]</kbd> | Back / Forward |
+| <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>S</kbd> | Show or hide the sidebar |
+| <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Ask Claude |
 
 ## How it works
+
+Clue has no format of its own. It writes the settings Claude Code already understands:
 
 | You choose | Clue writes |
 |---|---|
@@ -100,17 +106,34 @@ Then open <http://localhost:8791>.
 | Hidden | a `Read` deny rule and `claudeMdExcludes` in `.claude/settings.local.json` |
 | A rule from another folder | a synced copy in `.claude/rules/defter-ortak/` |
 
-Plain Node.js on the server, plain ES modules in the browser, a thin Swift window around them. No build step for the web part. The code map is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Good to know:
+
+- Changes apply from the next Claude session.
+- These settings are for Claude Code only. Other tools do not read them.
+- **Hidden is not a safe.** If Claude searches a whole folder with a terminal command, it may still see parts of a hidden file. Do not keep passwords in Markdown.
+- Token counts are a rough estimate (characters divided by four).
+
+Under the hood: plain Node.js on the server, plain ES modules in the page, a thin Swift window around them. The code map is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Privacy
+
+- The server listens on `127.0.0.1` only. There is no account and no telemetry.
+- Your files stay in place. History and settings live in `~/Library/Application Support/Clue`.
+- The chat panel runs your own `claude` command, so those messages go to Anthropic like any Claude Code session.
+- Chat lists come from files the Claude desktop app keeps on your Mac. Clue only reads them. "Archive in Claude too" adds a small marker next to the transcript.
+- Those formats are undocumented, so a Claude update can break the chat lists until Clue catches up.
 
 ## Contribute
 
-Clue is young and there is plenty to build: [more languages](CONTRIBUTING.md#add-a-language), other agents such as Codex and Gemini, local models with Ollama, subagent management.
+Clue is young and there is plenty to build: [your language](CONTRIBUTING.md#add-a-language), other agents such as Codex and Gemini, local models with Ollama, subagent management.
 
 1. Pick an [open issue](https://github.com/justbiar/clue/issues). The ones labelled [`good first issue`](https://github.com/justbiar/clue/labels/good%20first%20issue) are small and self-contained.
 2. Leave a comment so nobody else starts the same work.
 3. Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull request.
 
-Bug reports and ideas count too. You do not need to know Turkish.
+Bug reports and ideas count too. Names in the code are Turkish, but you do not need to know the language: the guide has a short glossary.
+
+Thanks to [everyone who has contributed](https://github.com/justbiar/clue/graphs/contributors).
 
 ## License
 

@@ -27,11 +27,11 @@ cat > "$A/Contents/Info.plist" <<PL
 <key>NSHighResolutionCapable</key><true/>
 <key>DefterKok</key><string>$KOK</string>
 <key>DefterNode</key><string>$NODE</string>
-<key>NSDesktopFolderUsageDescription</key><string>Masaüstündeki kural dosyalarını göstermek ve düzenlemek için.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Clue shows and edits the Markdown files in your Desktop folders.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PL
 codesign --force --sign - "$A"
 rm -rf "$HEDEF"; ditto "$A" "$HEDEF"
 [ -e "$HOME/Desktop/Clue" ] || [ -L "$HOME/Desktop/Clue" ] || ln -s "$HEDEF" "$HOME/Desktop/Clue"
-echo "Kuruldu: $HEDEF"
+echo "Installed: $HEDEF"

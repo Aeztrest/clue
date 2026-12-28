@@ -222,3 +222,8 @@ test('başka dilde yazılmış bağlantı bölümü tanınır', async () => {
   assert.equal((await api('bagla', { kimden: a, kime: NOT })).kod, 200);
   const m = fs.readFileSync(a, 'utf8'); assert.ok(!m.includes('## Related files'), m); assert.match(m, /baska\/x\.md`: X\n- `/);
 });
+test('satır sınırı Türkçe ve İngilizce tabloda okunur', async () => {
+  y('kok/Ajan Bir/baska/uzun.md', '# Uzun\n\na\nb\n'); y('kok/Ajan Bir/baska/kisa.md', '# Kısa\n\na\nb\n');
+  y('kok/Ajan Bir/baska/sinir.md', '| File | Job | Limit |\n|---|---|---|\n| `uzun.md` | x | 2 lines |\n| `kisa.md` | x | 3 satır |\n'); await new Promise((r) => setTimeout(r, 900));
+  assert.deepEqual((await api('durum')).j.sinirlar.map((s) => [path.basename(s.yol), s.sinir]).sort(), [['kisa.md', 3], ['uzun.md', 2]]);
+});
