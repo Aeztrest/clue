@@ -1,0 +1,18 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got. Remove private file names and chat titles.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: macOS 15.1, Node 22.12, Claude Code 2.1
+    validations:
+      required: true

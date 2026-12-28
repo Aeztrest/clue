@@ -1,0 +1,83 @@
+<div align="center">
+
+<img src="docs/logo.png" width="240" alt="Clue logosu: gece mavisi üstünde kehribar ip yumağı">
+
+# Clue
+
+**Claude ajanlarının ne bildiğini gör. Sonra değiştir.**
+
+[English](README.md) · [Katkı](CONTRIBUTING.md) · [Lisans: MIT](LICENSE)
+
+<img src="docs/map.webp" width="100%" alt="Canlı harita">
+
+</div>
+
+Masaüstündeki MD dosyalarını tek yerden gösterir, düzenletir, birbirine bağlar ve Claude'un neyi göreceğini yönetir.
+
+## Kur
+
+macOS 13+, [Node.js 22+](https://nodejs.org) ve [Claude Code](https://code.claude.com/docs) gerekir. Uygulamayı derlemek için `xcode-select --install`.
+
+```bash
+git clone https://github.com/justbiar/clue.git
+cd clue
+./mac/kur.sh
+```
+
+`Clue.app`, `~/Applications` içine kurulur ve indirdiğin klasörden çalışır. Klasör taşınırsa yeniden kur. Uygulamasız: `node server.mjs`, sonra <http://localhost:8791>.
+
+Kısayollar: ⌘K ara, ⌘N yeni dosya, ⌘1 genel bakış, ⌘2 harita, ⌘[ geri, ⌃⌘S kenar çubuğu, ⌥⌘C Claude.
+
+## Nasıl çalışır
+
+Masaüstünde içinde MD olan her klasör bir ajandır. Dosyalar kopyalanmaz, yerlerinde düzenlenir.
+
+| Seçenek | Ne yazar |
+|---|---|
+| Baştan bilsin | klasörün `.claude/rules/defter.md` dosyasına `@yol` satırı |
+| Gerekince okusun | yukarıdaki satırı siler. AGENTS.md gibi kendiliğinden yüklenen dosyayı `claudeMdExcludes` listesine koyar |
+| Göremesin | `.claude/settings.local.json` içine `Read` yasağı ve `claudeMdExcludes` |
+| Başka klasörün dosyasını baştan okusun | aslının eşlenen kopyasını `.claude/rules/defter-ortak/` içine koyar. Asıl değişince kopya yenilenir, ip kesilince silinir |
+
+## Canlı harita
+
+Claude'a tıkla: küçük sohbet. Dosyanın kenarındaki noktayı Claude'a çek: baştan okur. İpin üstünde "Kes": okumaz. Soldaki listeden ajan veya sohbet sürüklenir.
+
+Işıklar `~/.claude/projects` altındaki sohbet kayıtlarından gelir, yani uygulama dışında açılan sohbetler de görünür. İpler klasöre aittir, tek sohbete değil. Değişiklik yeni açılan sohbette geçerlidir. Eski sohbet haritadan açılınca kopyası sürer, aslı değişmez.
+
+Eski sürümler `~/Library/Application Support/Clue/gecmis` içindedir, dosya başına en çok 100. Yalnız uygulama açıkken olan değişiklikler tutulur.
+
+## Okuma sırası ve simgeler
+
+"Ne görüyor?" sayfasında "Baştan bilir" kartlarını sürükle veya ↑ düğmesine bas. Baştan okunan dosyaların hepsi birlikte yüklenir; sıra, Claude'a hangisini önce dikkate alacağını söyler. Sıra ajanın `.claude/rules/defter.md` dosyasına yazılır.
+
+Dosya, klasör veya ajan simgesi: solda sağ tıkla ya da sayfadaki simgeye bas. Çizim, emoji veya kendi resmin olabilir.
+
+## Sohbetler
+
+Claude'daki gibi iki bölüm: "Sohbet" normal sohbetler, "Code" klasörlü sohbetler.
+
+"Sohbet" listesi Claude uygulamasının bu bilgisayardaki önbelleğinden okunur (`onbellek.mjs`): yalnız son sohbetler, yalnız ad, tarih, yıldız, proje. Belgelenmemiş biçimdir, bir güncellemeyle değişirse liste boş kalır. Tıklayınca Claude'da açılır, taşıma ve arşiv yalnız Code'dadır.
+
+"Code" bölümü Claude uygulamasının Code listesini gösterir: sabitlenenler, tarihe göre açık olanlar, Arşiv. Kaynak `~/Library/Application Support/Claude/claude-code-sessions`, yalnız okunur. Tıklayınca Claude'da açılır, sohbet simgesi kopyasını burada sürdürür.
+
+- "Yalnız burada arşivle": Claude'a dokunmaz, `arsiv.json` içinde durur.
+- "Claude'da da arşivle": dökümün yanına Claude Code'un arşiv işaretini (`<oturum>/archived.json`) yazar. Claude uygulaması uygulayana kadar "Claude bekleniyor" görünür. İşaret Claude'un belgelenmemiş iç biçimidir, bir güncellemeyle değişebilir.
+
+- "Klasöre taşı" (arşivin solundaki tuş veya sağ tık): sohbet seçilen ajanın altına geçer ve burada sürdürülünce o klasörde çalışır. "Yeni klasör…" masaüstünde klasör ve AGENTS.md açar. Seçim `tasima.json` içinde durur. Claude uygulamasındaki klasörü değişmez.
+
+## Dosyalar
+
+- `cekirdek.mjs`: bağlantı bulma ve görünürlük hesabı
+- `server.mjs`: dosya, geçmiş, canlı izleme, Claude sohbeti (`claude -p`)
+- `mac/main.swift`: pencere, araç çubuğu, menüler. Düğmeler sayfadaki `window.defter(...)` komutlarını çağırır (`app.js` içindeki `KOMUT`)
+- `public/stil.css`: bütün renkler ve görünüm, açık ve koyu tema baştaki değişkenlerde
+- `oturum.mjs`: Claude uygulamasının sohbet listesi ve arşiv, `public/sohbetler.js`: soldaki liste
+- `public/canli.js`: canlı harita, `public/sohbet.js`: sohbet kutusu
+- `public/`: arayüz. `vendor/marked.esm.js` dışında bağımlılık yok
+
+## Katkı
+
+[Açık işlerden](https://github.com/justbiar/clue/issues) birini seç, yorum bırak, [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyup pull request aç. Türkçe veya İngilizce yazabilirsin.
+
+Clue bağımsız bir projedir, Anthropic ile bağlantısı yoktur.
