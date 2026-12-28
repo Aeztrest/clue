@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { baglantilariBul, coz, yeniRef, basligiBul, ajanDurumu, okumaKurali, desenRegex, sluglastir } from './cekirdek.mjs';
+import { baglantilariBul, coz, yeniRef, basligiBul, tokenTahmini, ajanDurumu, okumaKurali, desenRegex, sluglastir } from './cekirdek.mjs';
 import { chatDefteri } from './onbellek.mjs';
 import { oturumDefteri } from './oturum.mjs';
 import { cevirici } from './public/ceviri.js';
@@ -44,7 +44,7 @@ const herDilde = (anahtar, yer = '') => Object.values(DILLER).map((m) => m[anaht
 const hata = (kod, anahtar, ek, deger) => Object.assign(new Error(cevir(anahtar, deger)), { kod, ek });
 
 let alanlar = [];               // { id, ad, kok, hafiza }
-const dosyalar = new Map();     // yol -> { yol, alan, rel, hafiza, metin, baslik, satir, mtime, baglar }
+const dosyalar = new Map();     // yol -> { yol, alan, rel, hafiza, metin, baslik, satir, token, mtime, baglar }
 const klasorSeti = new Set();
 let adDizini = new Map();
 const kendiYazdigim = new Map(); // yol -> özet
@@ -69,7 +69,7 @@ const ORTAK_KLASOR = path.join('.claude', 'rules', 'defter-ortak');   // başka 
 function dosyaOku(p, alan, rel, hafiza) {
   const metin = oku(p);
   if (metin === null) return null;
-  return { yol: p, alan: alan.id, rel, hafiza, metin, baslik: basligiBul(metin, p), satir: metin.split('\n').length - (metin.endsWith('\n') ? 1 : 0), mtime: fs.statSync(p).mtimeMs, baglar: [] };
+  return { yol: p, alan: alan.id, rel, hafiza, metin, baslik: basligiBul(metin, p), satir: metin.split('\n').length - (metin.endsWith('\n') ? 1 : 0), token: tokenTahmini(metin), mtime: fs.statSync(p).mtimeMs, baglar: [] };
 }
 
 function alanlariBul() {
@@ -292,7 +292,7 @@ function sinirlar() {
   }
   return out;
 }
-const disari = (d) => ({ yol: d.yol, alan: d.alan, rel: d.rel, hafiza: d.hafiza, baslik: d.baslik, satir: d.satir, mtime: d.mtime,
+const disari = (d) => ({ yol: d.yol, alan: d.alan, rel: d.rel, hafiza: d.hafiza, baslik: d.baslik, satir: d.satir, token: d.token, mtime: d.mtime,
   baglar: d.baglar.filter((l) => l.hedef || l.kirik).map((l) => ({ ref: l.ref, tur: l.tur, hedef: l.hedef, kirik: !!l.kirik })) });
 const durum = () => ({
   alanlar: alanlar.map((a) => ({ id: a.id, ad: a.id === GENEL ? cevir('allAgents') : a.ad, kok: a.kok })),

@@ -197,11 +197,12 @@ function durumSec(a, d) {
   return h('select', { 'aria-label': cevir('visibilityOf', { file: d.rel }), onchange: dene(async (e) => { const v = e.target.value; e.target.value = su; if (v === 'ilk') await oneAl(a, d.yol); else if (su === 'ilk' && v === 'bastan') await siraVer(a, [...D.sira[a].slice(1), d.yol], cevir('movedToEnd')); else await durumVer(a, d.yol, v); }) },
     [['ilk', cevir('setFirst')], ['bastan', cevir('setAlways')], ['gerekince', cevir('setOnDemand')], ['gizli', cevir('setHidden')]].map(([v, t]) => h('option', { value: v, selected: v === su }, t)));
 }
+const sayi = (n) => n.toLocaleString(LOKAL);
 function ajanSayfasi(id) {
   const a = alan(id), s = D.ajanlar[id];
   const grup = { bastan: [], gerekince: [], habersiz: [], gizli: [] };
   for (const d of D.dosyalar) { const x = s[d.yol]; if (x) (grup[x.d === 'yol' || x.d === 'klasor' ? 'gerekince' : x.d]).push(d); }
-  const satirT = grup.bastan.reduce((t, d) => t + d.satir, 0);
+  const satirT = grup.bastan.reduce((t, d) => t + d.satir, 0), tokenT = grup.bastan.reduce((t, d) => t + d.token, 0);
   const sirali = D.siraVar.includes(id), sira = D.sira[id];
   const DURUM = { 's-bastan': 'bastan', 's-yol': 'gerekince', 's-gizli': 'gizli' };
   function tut(o, p) {
@@ -233,8 +234,9 @@ function ajanSayfasi(id) {
     const x = s[d.yol], ayarlanir = !d.hafiza && (d.alan === id || d.alan === 'genel');
     const kim = x.kim && dosya(x.kim);
     const b = Number.isInteger(no);
+    const olcu = b && `${cevir('tokenCount', { n: d.token, count: sayi(d.token) })} · ${cevir('lineCount', { n: d.satir })} · ${d.alan === 'genel' ? cevir('inAllAgents') : d.alan !== id ? alan(d.alan).ad : d.hafiza ? cevir('memory') : cevir('thisFolder')}`;
     const k = h('div.kart' + (ayarlanir || b ? '.tutulur' : ''), { onpointerdown: (e) => (ayarlanir || b) && tut(e, d.yol) }, b && sirali && h('b.no', no + 1), simge(d.yol, 'dosya'),
-      h('button.g', { onclick: () => ac(d.yol), title: d.rel }, h('span', d.rel.split('/').at(-1).replace(/\.md$/, '')), h('small.kisa', x.d === 'yol' && kim ? cevir('mentionedIn', { file: kim.rel.split('/').at(-1) }) : b ? `${d.alan === 'genel' ? cevir('inAllAgents') : d.alan !== id ? alan(d.alan).ad : d.hafiza ? cevir('memory') : cevir('thisFolder')} · ${cevir('lineCount', { n: d.satir })}` : d.baslik)),
+      h('button.g', { onclick: () => ac(d.yol), title: d.rel }, h('span', d.rel.split('/').at(-1).replace(/\.md$/, '')), h('small.kisa', b && { title: olcu }, x.d === 'yol' && kim ? cevir('mentionedIn', { file: kim.rel.split('/').at(-1) }) : b ? olcu : d.baslik)),
       b && (no > 0 || !sirali) && h('button.one', { title: cevir('setFirst'), 'aria-label': cevir('readFirstLabel', { file: d.rel }), onclick: dene(() => oneAl(id, d.yol)) }, ikon('gonder')), ayarlanir && durumSec(id, d));
     k.dataset.p = d.yol;
     return k;
@@ -249,7 +251,7 @@ function ajanSayfasi(id) {
       h('p.alt', cevir('agentIntro')))),
     h('div.cubuk', h('button.dugme', { onclick: () => git({ sayfa: 'harita', a: id }) }, ikon('harita'), cevir('showOnMap')), h('button.dugme', { onclick: () => { sohbetAc(); panel.sec(id); panel.odak(); } }, ikon('sohbet'), cevir('talkToAgent'))),
     h('div.sutunlar',
-      sutun('bastan', 'bastan', cevir('alwaysTitle'), cevir('alwaysText', { files: cevir('fileCount', { n: grup.bastan.length }), lines: cevir('lineCount', { n: satirT }) }), h('div.sirabas', h('span', sirali ? cevir('readingOrder') : cevir('noOrder')), sirali && h('button.dugme', { onclick: dene(() => siraVer(id, [], cevir('orderRemoved'))) }, cevir('removeOrder'))), sira.map((p, i) => kart(dosya(p), i))),
+      sutun('bastan', 'bastan', cevir('alwaysTitle'), cevir('alwaysText', { files: cevir('fileCount', { n: grup.bastan.length }), lines: cevir('lineCount', { n: satirT }), tokens: cevir('tokenCount', { n: tokenT, count: sayi(tokenT) }) }), h('div.sirabas', h('span', sirali ? cevir('readingOrder') : cevir('noOrder')), sirali && h('button.dugme', { onclick: dene(() => siraVer(id, [], cevir('orderRemoved'))) }, cevir('removeOrder'))), sira.map((p, i) => kart(dosya(p), i))),
       sutun('yol', 'gerekince', cevir('onDemandTitle'), cevir('onDemandText'), listele(grup.gerekince, true),
         grup.habersiz.length > 0 && [h('h3', cevir('unknownTitle')), h('p.bos', cevir('unknownText')), listele(grup.habersiz, true)]),
       sutun('gizli', 'gizli', cevir('hiddenTitle'), cevir('hiddenText'), grup.gizli.length ? grup.gizli.map((d) => kart(d)) : h('p.bos', cevir('hiddenEmpty')))),

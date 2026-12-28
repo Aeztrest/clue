@@ -299,6 +299,10 @@
     "one": "{n} line",
     "other": "{n} lines"
   },
+  "tokenCount": {
+    "one": "~{count} token",
+    "other": "~{count} tokens"
+  },
   "olderVersions": {
     "one": "{n} older version",
     "other": "{n} older versions"
@@ -319,7 +323,7 @@
   "mentionedIn": "mentioned in {file}",
   "readFirstLabel": "Read {file} first",
   "whatAgentSees": "What does {agent} see?",
-  "alwaysText": "Loaded when a session starts. Now {files}, {lines}. The shorter it is, the better Claude follows it.",
+  "alwaysText": "Loaded when a session starts. Now {files}, {lines}, an estimated {tokens}. The shorter it is, the better Claude follows it.",
   "linked": "{from} now links to {to}.",
   "howShouldSee": "How should {agent} see this file?",
   "movedUpdated": {
