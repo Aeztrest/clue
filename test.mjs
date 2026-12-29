@@ -7,15 +7,16 @@ import nodePath from 'node:path';
 import path, { WINDOWS, duz, yolYap } from './yol.mjs';
 import { komutCoz } from './sistem.mjs';
 import v8 from 'node:v8';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cevirici, dilBul } from './public/ceviri.js';
 import { tokenTahmini, baglantilariBul, okumaYasagi } from './cekirdek.mjs';
 import { siteBul, yerler, neYapti, gecmisHareket, eylem } from './hareket.mjs';
 import { guvenliKlasor } from './ses.mjs';
+import { arkaplanDefteri } from './arkaplan.mjs';
 import { kullanimDefteri, ozetle, maliyet, hookAdi, etki } from './kullanim.mjs';
 import { calisanlar } from './araclar.mjs';
 import { ARACLAR, gizle, kullanim, pencere, sinirOku, sinirDolu } from './devir.mjs';
-import { islemCoz, yazilanDosyalar } from './calisan.mjs';
+import { islemCoz, kimCalisiyor, yazilanDosyalar } from './calisan.mjs';
 
 const T = duz(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'defter-'))));
 const y = (p, m) => { fs.mkdirSync(path.dirname(path.join(T, p)), { recursive: true }); fs.writeFileSync(path.join(T, p), m); return path.join(T, p); };
@@ -544,6 +545,42 @@ test('önce ve sonra karşılaştırması az veriyle sonuç vermez', () => {
   assert.deepEqual(etki(g, an), { once: { cikti: 900, token: 10000 }, sonra: { cikti: 600, token: 5000 } });
   g.get('2026-12-01').mesaj = 10; assert.equal(etki(g, an), null);
 });
+
+// ---------- arka plan ----------
+test('arka plan: çalışan, biten, hatalı ve durdurulan ayrılır, anahtar görünmez', async () => {
+  const S = (o) => JSON.stringify({ timestamp: new Date().toISOString(), ...o }) + '\n', cik = (id) => path.join(T, `ap/tasks/${id}.output`);
+  const cagri = (n, ad, input) => S({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'c' + n, name: ad, input }] } });
+  const sonuc = (n, id) => S({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c' + n, content: 'ok' }] }, toolUseResult: id && { backgroundTaskId: id, backgroundOutputPath: cik(id) } });
+  const haber = (id, durum, ozet) => `<task-notification>\n<task-id>${id}</task-id>\n<status>${durum}</status>\n<summary>${ozet}</summary>\n</task-notification>`;
+  for (const id of ['canli', 'biten', 'bozuk', 'duran', 'sahipsiz']) y(`ap/tasks/${id}.output`, 'TOKEN=abcdefghijk\n\x1b[32mhazır\x1b[0m\n');
+  const p = `ap/projeler/p/${SOHBET}.jsonl`;
+  y(p, ['canli', 'biten', 'bozuk', 'duran', 'sahipsiz'].map((id, i) => cagri(i, 'Bash', { command: 'API_KEY=cokgizli123 calistir ' + id, description: 'İş ' + id }) + sonuc(i, id)).join('')
+    + S({ type: 'queue-operation', operation: 'enqueue', content: haber('biten', 'completed', 'Background command "x" completed (exit code 0)') })
+    + S({ type: 'attachment', attachment: { prompt: haber('bozuk', 'failed', 'Background command "x" failed with exit code 144') } })
+    + S({ type: 'user', message: { content: 'örnek: ' + haber('canli', 'completed', 'x') } })   // metnin içindeki örnek sayılmaz
+    + cagri(9, 'TaskStop', { task_id: 'duran' }) + sonuc(9));
+  let yazan = process.platform === 'win32' ? null : fs.openSync(cik('canli'), 'a');
+  try {
+    const a = arkaplanDefteri({ projeler: path.join(T, 'ap/projeler') }); await a.guncelle();
+    const l = await a.liste(), bul = (id) => l.find((k) => k.id === id);
+    assert.equal(l.length, 5); assert.deepEqual(['biten', 'bozuk', 'duran'].map((id) => [bul(id).durum, bul(id).kod]), [['bitti', 0], ['hata', 144], ['durduruldu', null]]);
+    if (spawnSync('lsof', ['-v']).error || !yazan) assert.equal(bul('canli').durum, 'bilinmiyor');
+    else assert.deepEqual([l[0].id, l[0].durum, bul('sahipsiz').durum], ['canli', 'calisiyor', 'kayitsiz']);
+    assert.ok(!JSON.stringify(l).includes('cokgizli')); assert.equal(bul('biten').sohbet, SOHBET);
+    assert.deepEqual(await a.cikti('biten'), { metin: 'TOKEN=[hidden]\nhazır\n', kesik: false });
+    assert.equal(await a.cikti('../../x'), null);
+    fs.appendFileSync(path.join(T, p), S({ type: 'user', message: { content: haber('canli', 'completed', 'x (exit code 0)') } }));
+    await a.guncelle(); const lsof = yazan && !spawnSync('lsof', ['-v']).error, durum = async () => (await a.liste()).find((k) => k.id === 'canli').durum;
+    // Bitti yazsa da çıktısına yazan program varsa sürüyordur. Kaydı olmayan (ön plandaki) komut haritada sayılmaz.
+    const on = lsof && (y('ap/tasks/onplan.output', 'x'), fs.openSync(cik('onplan'), 'a'));
+    try { assert.equal(await durum(), lsof ? 'calisiyor' : 'bitti'); assert.equal((await a.surenler()).length, lsof ? 1 : 0); } finally { if (on) fs.closeSync(on); }
+    if (yazan) { fs.closeSync(yazan); yazan = null; } assert.equal(await durum(), 'bitti'); assert.deepEqual(await a.surenler(), []);
+  } finally { if (yazan) fs.closeSync(yazan); }
+});
+test('arka plan: API listeyi verir, bilinmeyen komutun çıktısı boş döner', async () => {
+  const r = await api('arkaplan'); assert.equal(r.kod, 200); assert.ok(Array.isArray(r.j.liste) || 'bekle' in r.j);
+  assert.deepEqual((await api('arkaplan-cikti?id=yok')).j, { metin: null });
+});
 test('dışarıda çalışan Gemini ve ChatGPT işlem listesinden tanınır, istek metni taşınmaz', () => {
   const c = (s) => { const x = islemCoz(s); return x && [x.motor, x.durum, x.model]; };
   assert.deepEqual(c(' 12 1 /a/b/agy -p  --input-format stream-json --model gemini-4-neon-medium'), ['gemini', 'calisiyor', 'gemini-4-neon-medium']);
@@ -551,4 +588,8 @@ test('dışarıda çalışan Gemini ve ChatGPT işlem listesinden tanınır, ist
   for (const s of ['12 1 codex app-server', '12 1 agy --hub', '12 1 vim gemini', '12 1 /bin/zsh -c agy -p x', '12 1 constructor', '']) assert.equal(c(s), null);
   assert.deepEqual(Object.keys(islemCoz('12 1 agy -p gizli istek')).sort(), ['durum', 'model', 'motor', 'pid', 'ust']);
   assert.deepEqual([...yazilanDosyalar('p1\nf1\naw\nn/a.output\nf3\nar\nn/b.output\n')], ['/a.output']);
+});
+test('haritada arka plan komutu kendi klasörüne yazılır, bilinmeyen klasör atlanır', async () => {
+  const r = await kimCalisiyor([{ id: 'A', kok: '/yok/a', slug: '-yok-a' }], ['-yok-a', '-yok-a', '-yok-b']);
+  assert.deepEqual(r, process.platform === 'win32' ? {} : { A: { motorlar: [], arka: 2 } });
 });

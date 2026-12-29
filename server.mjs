@@ -12,6 +12,7 @@ import { baglantilariBul, coz, yeniRef, basligiBul, tokenTahmini, ajanDurumu, ok
 import { chatDefteri } from './onbellek.mjs';
 import { oturumDefteri } from './oturum.mjs';
 import { araclar, calisanlar, kuruluYerler } from './araclar.mjs';
+import { arkaplanDefteri } from './arkaplan.mjs';
 import { kullanimDefteri, ozetle, baslangic, hookAdi, etki, FIYAT_TARIHI } from './kullanim.mjs';
 import { terminaller, TERMINAL_VAR, ptyAc, ptyKapat, duzYazi } from './terminal.mjs';
 import { sesler, SES_VAR, guvenliKlasor } from './ses.mjs';
@@ -591,12 +592,12 @@ async function baskaKos({ a, motor, mesaj, mod, oturum, yolla, is, son, sira = 0
 const dinleyenler = new Set();
 const bildir = (o) => { for (const r of dinleyenler) r.write(`data: ${JSON.stringify(o)}\n\n`); };
 // Kim çalışıyor: sayfa açıkken birkaç saniyede bir bakılır, yalnız değişince haber verilir
-const GECICI = process.env.DEFTER_GECICI || path.join(process.env.CLAUDE_CODE_TMPDIR || '/tmp', `claude-${process.getuid?.() ?? 0}`);
 let calisan = {}, calisanBakiyor = false;
 async function calisanBak() {
   if (calisanBakiyor || !dinleyenler.size) return; calisanBakiyor = true;
   try {
-    const y = await kimCalisiyor(alanlar.filter((a) => a.id !== GENEL).map((a) => ({ id: a.id, kok: a.kok, slug: sluglastir(a.kok) })), GECICI);
+    const is = arkaplan.guncelle(); if (arkaplan.hazir()) await is;   // ilk okuma uzun sürebilir, harita onu beklemez
+    const y = await kimCalisiyor(alanlar.filter((a) => a.id !== GENEL).map((a) => ({ id: a.id, kok: a.kok, slug: sluglastir(a.kok) })), arkaplan.hazir() ? await arkaplan.surenler() : []);
     if (JSON.stringify(y) !== JSON.stringify(calisan)) { calisan = y; bildir({ t: 'calisan', alanlar: y }); }
   } catch (e) { console.error(e.message); } finally { calisanBakiyor = false; }
 }
@@ -862,6 +863,13 @@ const YOLLAR = {
     const { gunluk, ...o } = ozetle(kullanim_.dosyalar(), { bas: baslangic(aralik), gun, alanAdi });
     return { ...o, fiyatTarihi: FIYAT_TARIHI, araclar: calisanlar({ koklar: alanlar.filter((a) => a.id !== GENEL).map((a) => a.kok), claude: CLAUDE, claudeJson: CLAUDE_JSON, sayim: o.araclar, hookAdi }).map((x) => ({ ...x, etki: x.ilk ? etki(gunluk, x.ilk) : null })) };
   },
+  'GET /api/arkaplan': async () => {
+    const is = arkaplan.guncelle().then(() => true);
+    if (!await Promise.race([is, new Promise((ok) => setTimeout(ok, arkaplan.hazir() ? 5000 : 700, false))])) return { bekle: arkaplan.ilerleme.toplam ? Math.min(.99, arkaplan.ilerleme.biten / arkaplan.ilerleme.toplam) : 0 };
+    const ad = new Map(sohbetListesi().map((s) => [s.cli, s]));
+    return { liste: (await arkaplan.liste()).map((k) => ({ ...k, baslik: ad.get(k.sohbet)?.baslik || '', klasor: ad.get(k.sohbet)?.klasor || '' })) };
+  },
+  'GET /api/arkaplan-cikti': async (q) => (await arkaplan.cikti(q.get('id'))) || { metin: null },
   // Kullanılmayan aracı kaldırma: önce nerede kurulu olduğu ve son kullanımı sorulur, onaydan sonra kaldırılır
   'GET /api/arac-yeri': async (q) => {
     const l = aracYerleri(q.get('tur'), q.get('ad')); await kullanim_.guncelle();
@@ -885,6 +893,7 @@ const YOLLAR = {
 };
 const ses = sesler(), sesHata = (is) => is.catch((e) => { throw hata(400, /^errVoice/.test(e.message) ? e.message : 'errVoiceStart'); });
 const kullanim_ = kullanimDefteri({ projeler: PROJELER, codex: process.env.DEFTER_CODEX || path.join(EV, '.codex/sessions'), dosya: path.join(VERI, 'kullanim.json') });
+const arkaplan = arkaplanDefteri({ projeler: PROJELER });
 const aracKoku = () => ({ koklar: alanlar.filter((a) => a.id !== GENEL).map((a) => a.kok), claude: CLAUDE, claudeJson: CLAUDE_JSON });
 const aracYerleri = (tur, ad) => { const l = kuruluYerler({ ...aracKoku(), tur, ad }); if (!l.length) throw hata(404, 'errToolNotFound'); return l; };
 // Skill klasörü Çöp Sepeti'ne gider. Eklenti ve MCP için Claude Code'un kendi komutu çalışır: ayar dosyalarına Clue yazmaz.
